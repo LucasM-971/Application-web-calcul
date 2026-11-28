@@ -1,0 +1,55 @@
+<div class="client-tariff-row">
+  <div class="client-form-grid">
+    <label>
+      <span class="field-label">Port avec sélection</span>
+      <select class="app-input" name="tariffPort">
+        <% ports.forEach((port) => { %>
+          <option value="<%= port %>"><%= port %></option>
+        <% }) %>
+        <option value="Autre port">Autre port</option>
+      </select>
+    </label>
+
+    <label>
+      <span class="field-label">Option / nouveau port</span>
+      <input class="app-input" name="tariffCustomPort" placeholder="Option ou port personnalisé" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif de base (€)</span>
+      <input class="app-input" name="tariffBase" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif > 1000 tonnes (€)</span>
+      <input class="app-input" name="tariffOver1000" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif convoi (€)</span>
+      <input class="app-input" name="tariffConvoy" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif arrivé (€)</span>
+      <input class="app-input" name="tariffArrival" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif arrivé convoi (€)</span>
+      <input class="app-input" name="tariffArrivalConvoy" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif journée (€)</span>
+      <input class="app-input" name="tariffDay" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+
+    <label>
+      <span class="field-label">Tarif journée camion (€)</span>
+      <input class="app-input" name="tariffTruckDay" type="number" min="0" step="0.01" placeholder="0,00" />
+    </label>
+  </div>
+
+  <button class="btn-danger-soft btn-compact" data-remove-tariff type="button">Supprimer ce tarif</button>
+</div>

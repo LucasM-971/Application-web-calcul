@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<% const appLogoSrc = (typeof logoSrc !== 'undefined' && logoSrc) ? logoSrc : '/assets/img/bbs-logo.jpg'; %>
+<% const appFaviconVersion = (typeof faviconVersion !== 'undefined' && faviconVersion) ? faviconVersion : '20260510'; %>
+<% const appFavicons = (typeof favicons !== 'undefined' && Array.isArray(favicons) && favicons.length) ? favicons : [
+  { rel: 'icon', href: '/assets/img/favicon.png', type: 'image/png', sizes: '512x512' },
+  { rel: 'apple-touch-icon', href: '/assets/img/favicon.png', sizes: '512x512' },
+]; %>
+<% const versionedAsset = (href) => `${href}${href.includes('?') ? '&' : '?'}v=${appFaviconVersion}`; %>
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>
+    <%= (typeof title !== 'undefined' && title) ? title : 'Cabinet BBS' %>
+  </title>
+  <% appFavicons.forEach((favicon) => { %>
+    <link rel="<%= favicon.rel %>" href="<%= versionedAsset(favicon.href) %>"<% if (favicon.type) { %> type="<%= favicon.type %>"<% } %><% if (favicon.sizes) { %> sizes="<%= favicon.sizes %>"<% } %> />
+  <% }) %>
+  <link rel="stylesheet" href="<%= versionedAsset('/assets/css/style.css') %>" />
+  <script src="/js/toast.js"></script>
+
+  <% if (typeof stylesheets !== 'undefined' && Array.isArray(stylesheets)) { %>
+
+    <% stylesheets.forEach((href) => { %>
+      <link rel="stylesheet" href="<%= versionedAsset(href) %>" />
+    <% }) %>
+  <% } %>
+</head>
+
+<body>
+  <div class="<%= (typeof layoutClass !== 'undefined' && layoutClass) ? layoutClass : 'app-wrapper' %>">
+    <%- include('../partials/header', { logoSrc: appLogoSrc }) %>
+
+    <%- body %>
+
+    <%- include('../partials/footer') %>
+  </div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+</body>
+
+</html>

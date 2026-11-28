@@ -1,0 +1,113 @@
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+.app-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-main {
+  flex: 1;
+  padding: 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+.dash-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  text-decoration: none;
+  color: inherit;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.dash-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.dash-card--active {
+  background: #111827;
+  color: #ffffff;
+}
+
+.dash-card--active .dash-card-desc {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.dash-card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: #f3f4f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dash-card--active .dash-card-icon {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.dash-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dash-card-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dash-card-desc {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+@media (max-width: 768px) {
+  .home-main {
+    padding: 1rem;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .dash-card {
+    padding: 1.25rem;
+  }
+
+  .dash-card-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dash-card-title {
+    font-size: 14px;
+  }
+
+  .dash-card-desc {
+    font-size: 12px;
+  }
+}

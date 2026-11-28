@@ -1,0 +1,23 @@
+{
+  "name": "stage",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "email:check": "node scripts/check-email.js",
+    "smtp:check": "node scripts/check-smtp.js",
+    "ci:check": "node scripts/ci-check.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "ejs": "^5.0.2",
+    "express": "^5.2.1",
+    "mysql2": "^3.22.3",
+    "nodemailer": "^8.0.7"
+  }
+}

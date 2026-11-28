@@ -1,0 +1,22 @@
+<% const data = typeof error !== 'undefined' && error ? error : {}; %>
+
+<main class="error-main" aria-labelledby="error-title">
+  <section class="error-panel">
+    <span class="error-code"><%= data.status || 500 %></span>
+    <p class="error-label">Erreur</p>
+    <h1 id="error-title" class="error-title"><%= data.heading || data.title || 'Erreur serveur' %></h1>
+    <p class="error-message">
+      <%= data.message || 'Une erreur interne est survenue. Veuillez réessayer plus tard.' %>
+    </p>
+
+    <% if (data.action) { %>
+      <a class="error-action" href="<%= data.action.href %>">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m12 19-7-7 7-7"/>
+          <path d="M19 12H5"/>
+        </svg>
+        <span><%= data.action.label %></span>
+      </a>
+    <% } %>
+  </section>
+</main>

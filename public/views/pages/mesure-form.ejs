@@ -1,0 +1,1281 @@
+
+
+<%
+  const form = (typeof measure !== 'undefined' && measure) ? measure : {};
+  const formOptions = (typeof options !== 'undefined' && options) ? options : {};
+  const clients = Array.isArray(formOptions.clients) ? formOptions.clients : [];
+  const bateaux = Array.isArray(formOptions.bateaux) ? formOptions.bateaux : [];
+  const affreteurs = Array.isArray(formOptions.affreteurs) ? formOptions.affreteurs : [];
+  const ports = Array.isArray(formOptions.ports) ? formOptions.ports : [];
+  const materiaux = Array.isArray(formOptions.materiaux) ? formOptions.materiaux : [];
+  const authors = Array.isArray(formOptions.authors) ? formOptions.authors : [];
+  const marchandises = Array.isArray(form.marchandises) && form.marchandises.length
+    ? form.marchandises
+    : [{ nom: '', poids: '', bon_livraison: '' }];
+  const affreteurIds = Array.isArray(form.affreteurIds) && form.affreteurIds.length
+    ? form.affreteurIds.map((id) => String(id))
+    : [''];
+  const photos = Array.isArray(form.photos) ? form.photos : [];
+  const currentAction = (typeof actionUrl !== 'undefined' && actionUrl) ? actionUrl : '/mesures';
+  const currentSubmitLabel = (typeof submitLabel !== 'undefined' && submitLabel) ? submitLabel : 'Enregistrer la mesure';
+  const currentIsEditing = Boolean(typeof isEditing !== 'undefined' && isEditing);
+  const selectedBateauId = String(value('bateau_id') ?? '');
+  const selectedBateau = bateaux.find((bateau) => String(bateau.id ?? '') === selectedBateauId);
+  const usesEightScaleBoat = Boolean(selectedBateau && selectedBateau.isBateauAEchelle);
+  const currentAuthorDatabaseId = String(value('auteur_id') ?? '');
+  const currentAuthorLabel = String(value('auteur_tracage', (typeof user !== 'undefined' && user) ? user.name : '') || '').trim();
+  const currentUserAuthorId = (typeof user !== 'undefined' && user && user.id) ? String(user.id) : '';
+  const selectedAuthor = authors.find((author) => (
+    currentAuthorDatabaseId
+      && (String(author.id) === currentAuthorDatabaseId || String(author.id) === `utilisateurs_internes:${currentAuthorDatabaseId}`)
+  ))
+    || authors.find((author) => currentAuthorLabel && String(author.name || '').localeCompare(currentAuthorLabel, 'fr-FR', { sensitivity: 'base' }) === 0)
+    || authors.find((author) => currentUserAuthorId && String(author.id) === currentUserAuthorId)
+    || null;
+  const selectedAuthorId = selectedAuthor ? selectedAuthor.id : (currentAuthorLabel ? 'legacy:0' : '');
+  const selectedAuthorName = selectedAuthor ? selectedAuthor.name : currentAuthorLabel;
+  const authorSelectOptions = selectedAuthor || !selectedAuthorName
+    ? authors
+    : [{ id: 'legacy:0', name: selectedAuthorName }, ...authors];
+  const selectedBoatPreviousMeasureId = selectedBateau?.previousMeasureId || '';
+  const boatCorrespondencesJson = JSON.stringify(bateaux.reduce((data, bateau) => {
+    data[String(bateau.id ?? '')] = Array.isArray(bateau.correspondences) ? bateau.correspondences : [];
+    return data;
+  }, {})).replace(/</g, '\\u003c');
+
+  function truthyFlag(current) {
+    return current === true || current === 1 || current === '1' || current === 'on';
+  }
+
+  function value(name, fallback = '') {
+    const current = form[name];
+    return current === undefined || current === null ? fallback : current;
+  }
+
+  function formatInputDecimal(current) {
+    if (current === undefined || current === null || current === '') return '';
+    const number = Number(String(current).replace(',', '.'));
+    return Number.isFinite(number) ? String(number).replace('.', ',') : current;
+  }
+
+  function formatDecimalWithoutRounding(current, decimals = 3) {
+    if (current === undefined || current === null || current === '') return '';
+    const raw = String(current).trim().replace(/\s/g, '').replace(',', '.');
+    const match = raw.match(/(-?)(\d+)(?:\.(\d+))?/);
+    if (!match) return current;
+    const decimalText = (match[3] || '').padEnd(decimals, '0').slice(0, decimals);
+    return `${match[1]}${match[2]},${decimalText}`;
+  }
+
+  function formatWeightInputDecimal(current) {
+    return formatDecimalWithoutRounding(current, 3);
+  }
+
+  function boolValue(name) {
+    const current = form[name];
+    return current === true || current === 1 || current === '1' || current === 'on';
+  }
+
+  function selected(current, expected) {
+    return String(current ?? '') === String(expected ?? '') ? 'selected' : '';
+  }
+
+  function checked(current, expected) {
+    return String(current ?? '') === String(expected ?? '') ? 'checked' : '';
+  }
+
+  function boatMeasureLabel(current) {
+    if (current === undefined || current === null || current === '') return '-';
+    const number = Number(String(current).replace(',', '.'));
+    if (!Number.isFinite(number)) return String(current);
+    const centimeters = number > 20 ? number : number * 100;
+    return `${Math.round(centimeters)} cm`;
+  }
+
+  function optionsWithCurrent(options, current) {
+    const values = Array.isArray(options) ? [...options] : [];
+    const currentValue = String(current ?? '').trim();
+    const alreadyKnown = values.some((option) => (
+      String(option || '').localeCompare(currentValue, 'fr-FR', { sensitivity: 'base' }) === 0
+    ));
+
+    return currentValue && !alreadyKnown ? [currentValue, ...values] : values;
+  }
+
+  function enfoncement(type, cote, position) {
+    const key = `${type}_${cote}_${position}`;
+    return form.enfoncements && form.enfoncements[key] !== undefined && form.enfoncements[key] !== null
+      ? form.enfoncements[key]
+      : '';
+  }
+%>
+
+<div class="container">
+  <div class="header-nav">
+    <a href="/list" class="back-link" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg>
+      Retour
+    </a>
+  </div>
+
+  <form class="form-card" action="<%= currentAction %>" method="POST" id="measureForm">
+    <div class="form-heading">
+      <h1><%= (typeof title !== 'undefined' && title) ? title : 'Nouvelle mesure' %></h1>
+      <% if (form.validee) { %>
+        <span class="status-pill">Validée</span>
+      <% } %>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title">Informations générales</h2>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="required" for="measureDate">Date</label>
+          <input type="date" id="measureDate" name="date" value="<%= value('date') %>" required>
+        </div>
+
+        <div class="form-group">
+          <label class="required" for="auteurId">Auteur</label>
+          <select id="auteurId" name="auteur_id" required>
+            <option value="">Sélectionner un auteur...</option>
+            <% authorSelectOptions.forEach((author) => { %>
+              <option
+                value="<%= author.id %>"
+                data-author-name="<%= author.name %>"
+                <%= selected(selectedAuthorId, author.id) %>
+              ><%= author.name %></option>
+            <% }) %>
+          </select>
+          <input type="hidden" id="auteurTracage" name="auteur_tracage" value="<%= selectedAuthorName %>">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="required" for="clientId">Client</label>
+        <div class="flex-row">
+          <select class="flex-grow" id="clientId" name="client_id" required>
+            <option value="">Sélectionner un client...</option>
+            <% clients.forEach((client) => { %>
+              <option
+                value="<%= client.id %>"
+                data-preserve-weight-decimals="<%= truthyFlag(client.preserveWeightDecimals) ? '1' : '0' %>"
+                <%= selected(value('client_id'), client.id) %>
+              ><%= client.name %></option>
+            <% }) %>
+          </select>
+          <a href="/clients" class="btn btn-black">+ Ajouter un client</a>
+          <button type="button" class="btn-danger-text" data-clear="#clientId">Supprimer</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="required" for="bateauId">Bateau</label>
+        <div class="flex-row boat-select-row">
+          <select class="flex-grow" id="bateauId" name="bateau_id" required>
+            <option value="">Sélectionner un bateau...</option>
+            <% bateaux.forEach((bateau) => { %>
+              <option
+                value="<%= bateau.id %>"
+                data-eight-scale="<%= bateau.isBateauAEchelle ? '1' : '0' %>"
+                data-empty-draft="<%= bateau.enfoncementVide ?? '' %>"
+                data-max-draft="<%= bateau.enfoncementMax ?? '' %>"
+                data-board-height="<%= bateau.hauteurPlatBord ?? '' %>"
+                data-previous-measure-id="<%= bateau.previousMeasureId ?? '' %>"
+                data-correspondences="<%= JSON.stringify(bateau.correspondences || []) %>"
+                <%= selected(value('bateau_id'), bateau.id) %>
+              ><%= bateau.name %></option>
+            <% }) %>
+          </select>
+          <a
+            id="boatSheetLink"
+            class="btn btn-outline"
+            href="<%= selectedBateauId ? `/bateau?edit=${encodeURIComponent(selectedBateauId)}` : '' %>"
+            target="_blank"
+            rel="noopener"
+            <% if (!selectedBateauId) { %>hidden aria-disabled="true" tabindex="-1"<% } %>
+          >Fiche bateau</a>
+          <a
+            id="previousBoatLink"
+            class="btn btn-outline"
+            href="<%= selectedBoatPreviousMeasureId ? `/mesures/${encodeURIComponent(selectedBoatPreviousMeasureId)}/pdf?previous=1` : '' %>"
+            target="_blank"
+            rel="noopener"
+            <% if (!selectedBoatPreviousMeasureId) { %>hidden aria-disabled="true" tabindex="-1"<% } %>
+          >BON précédent</a>
+        </div>
+        <div class="boat-info-row" id="boatInfoRow" <%= selectedBateauId ? '' : 'hidden' %>>
+          <span>Enfoncement à vide: <strong data-boat-info="empty-draft"><%= selectedBateau ? boatMeasureLabel(selectedBateau.enfoncementVide) : '-' %></strong></span>
+          <span>Hauteur plat bord: <strong data-boat-info="board-height"><%= selectedBateau ? boatMeasureLabel(selectedBateau.hauteurPlatBord) : '-' %></strong></span>
+          <span>Enfoncement max: <strong data-boat-info="max-draft"><%= selectedBateau ? boatMeasureLabel(selectedBateau.enfoncementMax) : '-' %></strong></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="portDepart">Port départ</label>
+          <select id="portDepart" name="port_depart">
+            <option value="">Sélectionner un port...</option>
+            <% optionsWithCurrent(ports, value('port_depart')).forEach((port) => { %>
+              <option value="<%= port %>" <%= selected(value('port_depart'), port) %>><%= port %></option>
+            <% }) %>
+          </select>
+          <label class="radio-line">
+            <input type="radio" name="port_facture" value="depart" <%= checked(value('port_facture'), 'depart') %>>
+            Facturer au départ
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="portArrive">Port arrivé</label>
+          <div class="flex-row">
+            <select class="flex-grow" id="portArrive" name="port_arrive">
+              <option value="">Sélectionner un port...</option>
+              <% optionsWithCurrent(ports, value('port_arrive')).forEach((port) => { %>
+                <option value="<%= port %>" <%= selected(value('port_arrive'), port) %>><%= port %></option>
+              <% }) %>
+            </select>
+            <label class="checkbox-group"><input type="checkbox" name="convoi" <%= boolValue('convoi') ? 'checked' : '' %>> Convoi</label>
+            <label class="checkbox-group"><input type="checkbox" name="allege" <%= boolValue('allege') ? 'checked' : '' %>> Allège</label>
+          </div>
+          <label class="radio-line">
+            <input type="radio" name="port_facture" value="arrive" <%= checked(value('port_facture'), 'arrive') %>>
+            Facturer à l'arrivée
+          </label>
+        </div>
+      </div>
+
+      <label class="checkbox-group">
+        <input type="checkbox" name="tarif_jour" <%= boolValue('tarif_jour') ? 'checked' : '' %>>
+        Tarif jour (la première mesure du client ce jour-là est au tarif jour, les suivantes sont en journalier)
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <h2 class="section-title">Marchandise</h2>
+        <button type="button" class="btn btn-black" onclick="addMarchandise()">+ Ajouter une marchandise</button>
+      </div>
+
+      <div id="marchandise-container">
+        <% marchandises.forEach((marchandise) => { %>
+          <div class="item-row marchandise-row">
+            <div class="form-group">
+              <label>Nom du matériau</label>
+              <select name="marchandise_nom">
+                <option value="">Sélectionner un matériau...</option>
+                <% optionsWithCurrent(materiaux, marchandise.nom).forEach((materiau) => { %>
+                  <option value="<%= materiau %>" <%= selected(marchandise.nom, materiau) %>><%= materiau %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Poids (tonnes)</label>
+              <input type="text" inputmode="decimal" name="marchandise_poids" value="<%= formatWeightInputDecimal(marchandise.poids) %>" placeholder="0" data-marchandise-poids>
+            </div>
+            <div class="form-group">
+              <label>Bon livraison</label>
+              <input type="text" name="marchandise_bon" value="<%= marchandise.bon_livraison || '' %>" placeholder="N° bon">
+            </div>
+            <button type="button" class="btn-danger-text" data-remove-row>Supprimer</button>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <h2 class="section-title">Affréteur</h2>
+        <button type="button" class="btn btn-black" onclick="addAffreteur()">+ Ajouter un affréteur</button>
+      </div>
+      <div id="affreteur-container">
+        <% affreteurIds.forEach((currentAffreteurId) => { %>
+          <div class="item-row row-affreteur">
+            <div class="form-group">
+              <label>Affréteur</label>
+              <select name="affreteur_id">
+                <option value="">Sélectionner un affréteur...</option>
+                <% affreteurs.forEach((affreteur) => { %>
+                  <option value="<%= affreteur.id %>" <%= selected(currentAffreteurId, affreteur.id) %>><%= affreteur.name %></option>
+                <% }) %>
+              </select>
+            </div>
+            <button type="button" class="btn-danger-text" data-remove-row>Supprimer</button>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <% const positions = [
+      ['avant', 'Avant', 'all'],
+      ['milieu', 'Milieu', 'standard'],
+      ['milieu_1', 'Milieu 1', 'eight'],
+      ['milieu_2', 'Milieu 2', 'eight'],
+      ['arriere', 'Arrière', 'all'],
+    ]; %>
+    <% [['charge', 'Formulaire à charge'], ['vide', 'Formulaire à vide']].forEach(([type, label]) => { %>
+      <div class="section" data-measure-section="<%= type %>" <%- currentIsEditing && type === 'vide' ? 'data-optional-section="1"' : '' %>>
+        <h2 class="section-title"><%= label %></h2>
+        <%- include('../partials/measure-table', {
+          type,
+          tone: type === 'vide' ? 'green' : 'blue',
+          positions,
+          usesEightScaleBoat,
+          enfoncement,
+          value,
+        }) %>
+
+        <% if (type === 'vide') { %>
+          <div class="form-group" style="margin-top: 1rem;">
+            <label class="checkbox-group" style="font-weight: 500;">
+              <input type="checkbox" name="cacher_saisie_vide" <%= boolValue('cacher_saisie_vide') ? 'checked' : '' %>>
+              Ne pas afficher la saisie à vide
+            </label>
+          </div>
+        <% } %>
+      </div>
+    <% }) %>
+
+    <div class="section">
+      <h2 class="section-title">Poids résultant</h2>
+      <div class="summary-box">
+        <div class="form-group" style="margin:0;">
+          <label>Différence poids (à charge - à vide)</label>
+          <input type="text" inputmode="decimal" name="tonnage_resultant" value="<%= formatWeightInputDecimal(value('tonnage_resultant')) %>" style="font-weight: bold; background-color: white;" data-result-weight data-manual-summary>
+          <input type="hidden" name="tonnage_resultant_manuel" value="" data-result-weight-manual>
+          <input type="hidden" name="tonnage_resultant_recalculer" value="" data-result-weight-recompute>
+        </div>
+      </div>
+      <p class="form-error" id="weightValidationMessage" hidden></p>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title">Informations complémentaires</h2>
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="poidsAnnonce">Poids annoncé (tonnes)</label>
+          <input type="text" inputmode="decimal" id="poidsAnnonce" name="poids_annonce" value="<%= formatWeightInputDecimal(value('poids_annonce')) %>" placeholder="0">
+        </div>
+        <div class="form-group">
+          <label for="eauEstimee">Eau estimée (m³)</label>
+          <input type="number" id="eauEstimee" name="eau_estimee" step="0.01" value="<%= value('eau_estimee') %>" placeholder="0.00">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="commentaire">Commentaire</label>
+        <textarea id="commentaire" name="commentaire" rows="3" placeholder="Commentaire"><%= value('commentaire') %></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title">Photo (optionnel)</h2>
+      <div class="flex-row">
+        <label class="btn btn-black" for="cameraInput">Prendre une photo</label>
+        <label class="btn btn-black" for="photoInput">Importer une photo</label>
+        <button type="button" class="btn btn-outline" id="clearPhotosBtn">Retirer les photos</button>
+      </div>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+      <input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <div class="dropzone" id="photoDropzone">Glisser-déposer des photos ici</div>
+      <p class="form-error" id="photoErrorMessage" hidden></p>
+      <div class="photo-preview" id="photoPreview">
+        <% photos.forEach((photo) => { %>
+          <img src="<%= photo %>" alt="">
+          <input type="hidden" name="photos" value="<%= photo %>">
+        <% }) %>
+      </div>
+    </div>
+
+    <div class="section" style="border-bottom: none; padding-bottom: 0;">
+      <h2 class="section-title">N° traçage</h2>
+      <div class="form-group">
+        <input type="text" name="remarque" value="<%= value('remarque') %>" placeholder="Numéro de traçage">
+      </div>
+      <div class="form-group">
+        <label for="observation">Observation</label>
+        <textarea id="observation" name="observation" rows="2" placeholder="Observation"><%= value('observation') %></textarea>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <a href="/list" class="btn btn-outline">Annuler</a>
+      <button type="submit" class="btn btn-black"><%= currentSubmitLabel %></button>
+    </div>
+  </form>
+</div>
+
+<script type="application/json" id="boat-correspondences-data"><%- boatCorrespondencesJson %></script>
+<script>
+  const measureForm = document.getElementById('measureForm');
+  const boatCorrespondencesData = JSON.parse(document.getElementById('boat-correspondences-data')?.textContent || '{}');
+  const marchandiseContainer = document.getElementById('marchandise-container');
+  const affreteurContainer = document.getElementById('affreteur-container');
+  const cameraInput = document.getElementById('cameraInput');
+  const photoInput = document.getElementById('photoInput');
+  const photoPreview = document.getElementById('photoPreview');
+  const photoDropzone = document.getElementById('photoDropzone');
+  const photoErrorMessage = document.getElementById('photoErrorMessage');
+  const weightValidationMessage = document.getElementById('weightValidationMessage');
+  const clientSelect = document.getElementById('clientId');
+  const bateauSelect = document.getElementById('bateauId');
+  const boatSheetLink = document.getElementById('boatSheetLink');
+  const previousBoatLink = document.getElementById('previousBoatLink');
+  const boatInfoRow = document.getElementById('boatInfoRow');
+  const auteurSelect = document.getElementById('auteurId');
+  const auteurTracageInput = document.getElementById('auteurTracage');
+  const resultWeightField = document.querySelector('[data-result-weight]');
+  const resultWeightManualField = document.querySelector('[data-result-weight-manual]');
+  const resultWeightRecomputeField = document.querySelector('[data-result-weight-recompute]');
+  const portFactureRadios = document.querySelectorAll('input[type="radio"][name="port_facture"]');
+  const disableVideRequiredOnEdit = <%- JSON.stringify(currentIsEditing) %>;
+  const maxPhotoEdge = 1600;
+  const maxPhotoDataUrlLength = 2.5 * 1024 * 1024;
+  const photoJpegQuality = 0.78;
+  let pendingPhotoTasks = [];
+  let isInitializingComputedFields = true;
+  const protectedWeightSourceSignatures = {};
+
+  function portFactureRadioFromEvent(event) {
+    if (event.target?.matches?.('input[type="radio"][name="port_facture"]')) {
+      return event.target;
+    }
+
+    return event.target?.closest?.('label')?.querySelector?.('input[type="radio"][name="port_facture"]') || null;
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    const radio = portFactureRadioFromEvent(event);
+    if (radio) radio.dataset.wasChecked = radio.checked ? '1' : '0';
+  });
+
+  portFactureRadios.forEach((radio) => {
+    radio.addEventListener('keydown', (event) => {
+      if (event.key === ' ' || event.key === 'Enter') {
+        radio.dataset.wasChecked = radio.checked ? '1' : '0';
+      }
+    });
+
+    radio.addEventListener('click', () => {
+      if (radio.dataset.wasChecked === '1') {
+        radio.checked = false;
+        radio.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      radio.dataset.wasChecked = '0';
+    });
+  });
+
+  function removeVideRequiredAttributes() {
+    if (!disableVideRequiredOnEdit) return;
+
+    document.querySelectorAll('[data-measure-section="vide"] [required]').forEach((field) => {
+      field.required = false;
+      field.removeAttribute('required');
+      field.removeAttribute('aria-required');
+    });
+  }
+
+  function cloneRow(container, selector) {
+    const source = container.querySelector(selector);
+    if (!source) return;
+    const clone = source.cloneNode(true);
+    clone.querySelectorAll('input, select, textarea').forEach((field) => {
+      if (field.type === 'checkbox' || field.type === 'radio') {
+        field.checked = false;
+      } else {
+        field.value = '';
+      }
+    });
+    container.appendChild(clone);
+    if (clone.querySelector('[data-marchandise-poids]')) requestResultWeightRecompute();
+    updateComputedFields();
+  }
+
+  function addMarchandise() {
+    cloneRow(marchandiseContainer, '.marchandise-row');
+  }
+
+  function addAffreteur() {
+    cloneRow(affreteurContainer, '.row-affreteur');
+  }
+
+  function removeRow(button) {
+    const row = button.closest('.item-row');
+    if (!row) return;
+    const container = row.parentElement;
+    const affectsResultWeight = Boolean(row.querySelector('[data-marchandise-poids]'));
+    if (container.querySelectorAll('.item-row').length === 1) {
+      row.querySelectorAll('input, select').forEach((field) => {
+        if (field.type === 'checkbox' || field.type === 'radio') field.checked = false;
+        else field.value = '';
+      });
+    } else {
+      row.remove();
+    }
+    if (affectsResultWeight) requestResultWeightRecompute();
+    updateComputedFields();
+  }
+
+
+
+  function numberFrom(value) {
+    const raw = String(value ?? '').trim().replace(/\s/g, '').replace(',', '.');
+    if (!raw) return null;
+    const directNumber = Number(raw);
+    if (Number.isFinite(directNumber)) return directNumber;
+    const match = raw.match(/-?\d+(\.\d+)?/);
+    if (!match) return null;
+    const number = Number(match[0]);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function formatDecimalWithoutRounding(value, decimals = 3) {
+    const raw = String(value ?? '').trim().replace(/\s/g, '').replace(',', '.');
+    if (!raw) return '';
+    const match = raw.match(/(-?)(\d+)(?:\.(\d+))?/);
+    if (!match) return String(value ?? '');
+    const decimalText = (match[3] || '').padEnd(decimals, '0').slice(0, decimals);
+    return `${match[1]}${match[2]},${decimalText}`;
+  }
+
+  function formatTonnes(value) {
+    if (!Number.isFinite(value)) return '';
+    return formatDecimalWithoutRounding(value, 3);
+  }
+
+  const weightPrecisionSelector = '[data-weight], [data-result-weight], [data-marchandise-poids], [name="poids_annonce"]';
+
+  function normalizeWeightFieldForPrecision(field) {
+    if (!field) return;
+    const value = numberFrom(field.value);
+    if (value === null) return;
+    field.value = formatDecimalWithoutRounding(field.value, 3);
+  }
+
+  function normalizeDisplayedWeightFieldsForPrecision() {
+    document.querySelectorAll(weightPrecisionSelector).forEach(normalizeWeightFieldForPrecision);
+  }
+
+  function surveyValuesFor(type) {
+    return [...document.querySelectorAll(`[data-survey="${type}"]`)]
+      .filter((input) => !input.disabled)
+      .map((input) => numberFrom(input.value))
+      .filter((value) => value !== null);
+  }
+
+  function hasSurveyValues(type) {
+    return surveyValuesFor(type).length > 0;
+  }
+
+  function averageFor(type) {
+    const values = surveyValuesFor(type);
+    if (!values.length) return null;
+    const hasOnlyZeroValues = values.every((value) => Math.abs(value) < 0.000001);
+    if (hasOnlyZeroValues && hasStoredDraft(type)) return null;
+
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  }
+
+  function filledDraftCentimeters(value) {
+    const draft = draftCentimeters(value);
+    return draft !== null && Math.abs(draft) > 0.000001 ? draft : null;
+  }
+
+  function selectedBoatReferenceDraft() {
+    const selectedOption = bateauSelect?.selectedOptions?.[0];
+    const maxDraft = draftCentimeters(selectedOption?.dataset.maxDraft);
+    return filledDraftCentimeters(selectedOption?.dataset.boardHeight) ?? maxDraft;
+  }
+
+  function draftForAverage(average) {
+    if (average === null) return null;
+    const referenceDraft = selectedBoatReferenceDraft();
+    return referenceDraft === null ? null : referenceDraft - average;
+  }
+
+  function draftCentimeters(value) {
+    const number = numberFrom(value);
+    if (number === null) return null;
+    return number > 0 && number <= 20 ? number * 100 : number;
+  }
+
+  function polynomeDegre7(e, p, x) {
+    let sum = 0;
+
+    for (let i = 0; i < 8; i++) {
+      let li = p[i];
+
+      for (let j = 0; j < 8; j++) {
+        if (i !== j) {
+          li *= (x - e[j]) / (e[i] - e[j]);
+        }
+      }
+
+      sum += li;
+    }
+
+    return sum;
+  }
+
+  function boatCorrespondencePoints() {
+    const selectedOption = bateauSelect?.selectedOptions?.[0];
+    const selectedBoatId = String(bateauSelect?.value || '');
+    let correspondences = Array.isArray(boatCorrespondencesData[selectedBoatId])
+      ? boatCorrespondencesData[selectedBoatId]
+      : [];
+
+    if (!correspondences.length) {
+      const raw = selectedOption?.dataset.correspondences || '[]';
+      try {
+        correspondences = JSON.parse(raw);
+      } catch (error) {
+        correspondences = [];
+      }
+    }
+
+    const rawPoints = correspondences
+      .map((correspondence) => ({
+        e: numberFrom(correspondence.enfoncement),
+        p: numberFrom(correspondence.poids),
+      }))
+      .filter((point) => point.e !== null && point.p !== null);
+    const positiveDrafts = rawPoints
+      .map((point) => point.e)
+      .filter((draftValue) => draftValue > 0);
+    const seriesLooksLikeMeters = positiveDrafts.length > 0
+      && positiveDrafts.every((draftValue) => draftValue <= 20);
+    const seenDrafts = new Set();
+
+    return rawPoints
+      .map((point) => ({
+        e: seriesLooksLikeMeters && point.e > 0 ? point.e * 100 : point.e,
+        p: point.p,
+      }))
+      .filter((point) => {
+        const draftKey = point.e.toFixed(6);
+        if (seenDrafts.has(draftKey)) return false;
+        seenDrafts.add(draftKey);
+        return true;
+      })
+      .sort((left, right) => left.e - right.e);
+  }
+
+  function selectedBoatCorrespondencePoints(x) {
+    return boatCorrespondencePoints()
+      .sort((left, right) => Math.abs(left.e - x) - Math.abs(right.e - x) || left.e - right.e)
+      .slice(0, 8);
+  }
+
+  function draftForCorrespondencePoints(value, points) {
+    const rawDraft = numberFrom(value);
+    if (rawDraft === null) return null;
+    if (rawDraft <= 0 || rawDraft > 20 || !points.length) return rawDraft;
+
+    const draftAsCentimeters = rawDraft * 100;
+    const minimumDraft = points[0].e;
+    const maximumDraft = points[points.length - 1].e;
+    const rawDraftInRange = rawDraft >= minimumDraft && rawDraft <= maximumDraft;
+    const centimeterDraftInRange = draftAsCentimeters >= minimumDraft && draftAsCentimeters <= maximumDraft;
+
+    if (centimeterDraftInRange && !rawDraftInRange) return draftAsCentimeters;
+    if (rawDraftInRange && !centimeterDraftInRange) return rawDraft;
+    return draftCentimeters(rawDraft);
+  }
+
+  function tonneFromDraft(draft) {
+    if (numberFrom(draft) === null) return { value: null, message: '' };
+
+    const points = boatCorrespondencePoints();
+    if (points.length < 8) {
+      return {
+        value: null,
+        message: `Il faut 8 correspondances enfoncement/poids dans la fiche bateau (${points.length}/8 trouvees). Tu peux aussi saisir le poids manuellement ici.`,
+      };
+    }
+
+    const x = draftForCorrespondencePoints(draft, points);
+    if (x === null) return { value: null, message: '' };
+
+    const selectedPoints = selectedBoatCorrespondencePoints(x);
+    const e = selectedPoints.map((point) => point.e);
+    const p = selectedPoints.map((point) => point.p);
+    const tonnes = polynomeDegre7(e, p, x);
+    const outsideRange = x < points[0].e || x > points[points.length - 1].e;
+
+    return Number.isFinite(tonnes)
+      ? {
+          value: tonnes,
+          message: outsideRange
+            ? `Enfoncement hors plage des correspondances (${points[0].e.toFixed(2)}-${points[points.length - 1].e.toFixed(2)} cm) : poids extrapole.`
+            : '',
+        }
+      : { value: null, message: 'Calcul impossible : correspondances invalides.' };
+  }
+
+  function setCalculatedWeight(type, calculation) {
+    const field = document.querySelector(`[data-weight="${type}"]`);
+    const status = document.querySelector(`[data-weight-status="${type}"]`);
+    if (!field || field.dataset.userEdited === '1') return;
+
+    const value = calculation?.value ?? null;
+    const message = calculation?.message || '';
+    const hasExistingValue = String(field.value || '').trim() !== '';
+
+    if (field.dataset.savedValueProtected === '1' && hasExistingValue) {
+      if (status) {
+        status.hidden = true;
+        status.textContent = '';
+      }
+      return;
+    }
+
+    if ((value === null || isInitializingComputedFields) && hasExistingValue) {
+      if (status) {
+        status.hidden = !message;
+        status.textContent = message;
+      }
+      return;
+    }
+
+    field.value = value === null ? '' : formatTonnes(value);
+    setWeightManual(type, false);
+
+    if (status) {
+      status.hidden = !message;
+      status.textContent = message;
+    }
+  }
+
+  function hasStoredDraft(type) {
+    const summaryDraft = numberFrom(document.querySelector(`[data-summary="${type}-draft"]`)?.value);
+    const hiddenDraft = type === 'vide' ? numberFrom(document.querySelector('[data-summary="vide-draft-hidden"]')?.value) : null;
+    return [summaryDraft, hiddenDraft].some((value) => value !== null && Math.abs(value) > 0.000001);
+  }
+
+  function formatBoatMeasure(value) {
+    const number = numberFrom(value);
+    if (number === null) return '-';
+    const centimeters = number > 20 ? number : number * 100;
+    return `${Math.round(centimeters)} cm`;
+  }
+
+  function updateOptionalLink(link, href) {
+    if (!link) return;
+
+    if (!href) {
+      link.hidden = true;
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+      link.tabIndex = -1;
+      return;
+    }
+
+    link.href = href;
+    link.hidden = false;
+    link.removeAttribute('aria-disabled');
+    link.removeAttribute('tabindex');
+  }
+
+  function syncAuthorName() {
+    if (!auteurSelect || !auteurTracageInput) return;
+    const selectedOption = auteurSelect.selectedOptions?.[0];
+    auteurTracageInput.value = selectedOption?.dataset.authorName || selectedOption?.textContent?.trim() || '';
+  }
+
+  function updatePreviousBoatLink() {
+    const boatId = bateauSelect?.value || '';
+    const selectedOption = bateauSelect?.selectedOptions?.[0];
+    const previousMeasureId = selectedOption?.dataset.previousMeasureId || '';
+
+    updateOptionalLink(boatSheetLink, boatId ? `/bateau?edit=${encodeURIComponent(boatId)}` : '');
+    updateOptionalLink(previousBoatLink, previousMeasureId ? `/mesures/${encodeURIComponent(previousMeasureId)}/pdf?previous=1` : '');
+
+    if (boatInfoRow) {
+      boatInfoRow.hidden = !boatId;
+      const boardHeight = boatInfoRow.querySelector('[data-boat-info="board-height"]');
+      const emptyDraft = boatInfoRow.querySelector('[data-boat-info="empty-draft"]');
+      const maxDraft = boatInfoRow.querySelector('[data-boat-info="max-draft"]');
+      if (emptyDraft) emptyDraft.textContent = formatBoatMeasure(selectedOption?.dataset.emptyDraft);
+      if (boardHeight) boardHeight.textContent = formatBoatMeasure(selectedOption?.dataset.boardHeight);
+      if (maxDraft) maxDraft.textContent = formatBoatMeasure(selectedOption?.dataset.maxDraft);
+    }
+  }
+
+  function updateScaleRows() {
+    const usesEightScale = bateauSelect?.selectedOptions?.[0]?.dataset.eightScale === '1';
+    document.querySelectorAll('[data-scale-row]').forEach((row) => {
+      const variant = row.dataset.scaleRow;
+      const shouldShow = variant === 'all' || (usesEightScale ? variant === 'eight' : variant === 'standard');
+      row.hidden = !shouldShow;
+      row.querySelectorAll('input, select, textarea').forEach((field) => {
+        field.disabled = !shouldShow;
+      });
+    });
+  }
+
+  function sumMarchandises() {
+    return [...document.querySelectorAll('[data-marchandise-poids]')]
+      .map((input) => numberFrom(input.value))
+      .filter((value) => value !== null)
+      .reduce((sum, value) => sum + value, 0);
+  }
+
+  function marchandiseWeights() {
+    return [...document.querySelectorAll('[data-marchandise-poids]')]
+      .map((input) => numberFrom(input.value))
+      .filter((value) => value !== null);
+  }
+
+  function setSummary(selector, value, options = {}) {
+    document.querySelectorAll(selector).forEach((field) => {
+      if (options.preserveManual && field.dataset.userEdited === '1') return;
+      if (value === null && options.preserveOnNull && String(field.value || '').trim() !== '') return;
+      field.value = value === null ? '' : value.toFixed(2);
+    });
+  }
+
+  function setWeightManual(type, isManual) {
+    if (!type) return;
+    const field = document.querySelector(`[data-weight="${type}"]`);
+    const manualField = document.querySelector(`[data-weight-manual="${type}"]`);
+
+    if (field) {
+      if (isManual) field.dataset.userEdited = '1';
+      else delete field.dataset.userEdited;
+    }
+
+    if (manualField) manualField.value = isManual ? '1' : '';
+    if (isManual) setWeightRecompute(type, false);
+  }
+
+  function setWeightRecompute(type, shouldRecompute) {
+    const recomputeField = document.querySelector(`[data-weight-recompute="${type}"]`);
+    if (recomputeField) recomputeField.value = shouldRecompute ? '1' : '';
+  }
+
+  function weightSourceSignature(type) {
+    const surveyValues = [...document.querySelectorAll(`[data-survey="${type}"]`)]
+      .filter((input) => !input.disabled)
+      .map((input) => [input.name || '', String(input.value || '').trim()]);
+    const draftValue = String(document.querySelector(`[data-summary="${type}-draft"]`)?.value || '').trim();
+
+    return JSON.stringify({
+      bateau: String(bateauSelect?.value || ''),
+      draft: draftValue,
+      survey: surveyValues,
+    });
+  }
+
+  function protectInitialWeightFields() {
+    document.querySelectorAll('[data-weight]').forEach((field) => {
+      if (field.dataset.userEdited === '1') return;
+      if (String(field.value || '').trim() !== '') {
+        field.dataset.savedValueProtected = '1';
+        protectedWeightSourceSignatures[field.dataset.weight] = weightSourceSignature(field.dataset.weight);
+      }
+    });
+  }
+
+  function allowWeightRecompute(type) {
+    if (!type) return;
+    const field = document.querySelector(`[data-weight="${type}"]`);
+    if (field) delete field.dataset.savedValueProtected;
+    delete protectedWeightSourceSignatures[type];
+    setWeightManual(type, false);
+    setWeightRecompute(type, true);
+  }
+
+  function releaseProtectedWeightIfSourceChanged(type) {
+    const field = document.querySelector(`[data-weight="${type}"]`);
+    if (!field || field.dataset.savedValueProtected !== '1') return;
+    const signature = protectedWeightSourceSignatures[type];
+    if (signature !== undefined && signature !== weightSourceSignature(type)) {
+      allowWeightRecompute(type);
+    }
+  }
+
+  function allowWeightRecomputeForSource(field) {
+    const surveyField = field?.closest?.('[data-survey]');
+    if (surveyField?.dataset.survey) {
+      allowWeightRecompute(surveyField.dataset.survey);
+    }
+
+    const summaryField = field?.closest?.('[data-summary]');
+    if (summaryField?.dataset.summary === 'charge-draft') allowWeightRecompute('charge');
+    if (summaryField?.dataset.summary === 'vide-draft') allowWeightRecompute('vide');
+  }
+
+  function setResultWeightManual(isManual) {
+    if (resultWeightField) {
+      if (isManual) resultWeightField.dataset.userEdited = '1';
+      else delete resultWeightField.dataset.userEdited;
+    }
+    if (resultWeightManualField) resultWeightManualField.value = isManual ? '1' : '';
+    if (isManual) setResultWeightRecompute(false);
+  }
+
+  function setResultWeightRecompute(shouldRecompute) {
+    if (resultWeightRecomputeField) resultWeightRecomputeField.value = shouldRecompute ? '1' : '';
+  }
+
+  function requestResultWeightRecompute() {
+    setResultWeightManual(false);
+    setResultWeightRecompute(true);
+  }
+
+  function affectsResultWeight(field) {
+    return Boolean(field?.closest?.('[data-weight], [data-marchandise-poids], [data-survey]'))
+      || field?.matches?.('[name="poids_annonce"], [name="cacher_saisie_vide"]')
+      || ['charge-draft', 'vide-draft'].includes(field?.dataset?.summary);
+  }
+
+  function rememberManualSummaryEdit(event) {
+    const field = event.target.closest('[data-manual-summary]');
+    const resultField = event.target.closest('[data-result-weight]');
+    const weightField = event.target.closest('[data-weight]');
+    allowWeightRecomputeForSource(event.target);
+
+    if (weightField) {
+      setWeightManual(weightField.dataset.weight, true);
+      const status = document.querySelector(`[data-weight-status="${weightField.dataset.weight}"]`);
+      if (status) {
+        status.hidden = true;
+        status.textContent = '';
+      }
+    }
+
+    if (resultField) {
+      setResultWeightManual(true);
+      return;
+    }
+
+    if (affectsResultWeight(event.target)) requestResultWeightRecompute();
+
+    if (!field) return;
+    const isClearedDraft = ['charge-draft', 'vide-draft'].includes(field.dataset.summary)
+      && String(field.value || '').trim() === '';
+
+    if (isClearedDraft) {
+      delete field.dataset.userEdited;
+
+      if (field.dataset.summary === 'vide-draft') {
+        const hiddenDraft = document.querySelector('[data-summary="vide-draft-hidden"]');
+        const manualDraft = document.querySelector('[data-summary="vide-draft-manual"]');
+        if (hiddenDraft) hiddenDraft.value = '';
+        if (manualDraft) manualDraft.value = '';
+      }
+
+      return;
+    }
+
+    field.dataset.userEdited = '1';
+
+    if (field.dataset.summary === 'vide-draft') {
+      const hiddenDraft = document.querySelector('[data-summary="vide-draft-hidden"]');
+      const manualDraft = document.querySelector('[data-summary="vide-draft-manual"]');
+      if (hiddenDraft) hiddenDraft.value = field.value;
+      if (manualDraft) manualDraft.value = field.value;
+    }
+  }
+
+  function updateComputedFields() {
+    const chargeAverage = averageFor('charge');
+    const videAverage = averageFor('vide');
+    const hasVideReadings = hasSurveyValues('vide');
+    const chargeDraft = draftForAverage(chargeAverage);
+    const videDraft = draftForAverage(videAverage);
+    setSummary('[data-summary="charge-average"]', chargeAverage, { preserveOnNull: true });
+    setSummary('[data-summary="charge-draft"]', chargeDraft, { preserveOnNull: true, preserveManual: true });
+    setSummary('[data-summary="vide-average"]', videAverage, { preserveOnNull: hasVideReadings });
+    setSummary('[data-summary="vide-draft"]', videDraft, { preserveOnNull: hasVideReadings, preserveManual: true });
+    const visibleVideDraft = document.querySelector('[data-summary="vide-draft"]');
+    const hiddenVideDraft = document.querySelector('[data-summary="vide-draft-hidden"]');
+    const manualVideDraft = document.querySelector('[data-summary="vide-draft-manual"]');
+    if (visibleVideDraft?.dataset.userEdited === '1' && hiddenVideDraft) {
+      hiddenVideDraft.value = visibleVideDraft.value;
+      if (manualVideDraft) manualVideDraft.value = visibleVideDraft.value;
+    } else {
+      setSummary('[data-summary="vide-draft-hidden"]', videDraft, { preserveOnNull: hasVideReadings });
+      if (!hasVideReadings && manualVideDraft) manualVideDraft.value = '';
+    }
+
+    if (!hasVideReadings) {
+      const videWeightField = document.querySelector('[data-weight="vide"]');
+      const videWeightStatus = document.querySelector('[data-weight-status="vide"]');
+      if (videWeightField && videWeightField.dataset.userEdited !== '1') {
+        videWeightField.value = '';
+        setWeightManual('vide', false);
+      }
+      if (videWeightStatus) {
+        videWeightStatus.hidden = true;
+        videWeightStatus.textContent = '';
+      }
+    }
+
+    const displayedChargeDraft = numberFrom(document.querySelector('[data-summary="charge-draft"]')?.value) ?? chargeDraft;
+    const displayedVideDraft = numberFrom(document.querySelector('[data-summary="vide-draft"]')?.value) ?? videDraft;
+    releaseProtectedWeightIfSourceChanged('charge');
+    releaseProtectedWeightIfSourceChanged('vide');
+    setCalculatedWeight('charge', tonneFromDraft(displayedChargeDraft));
+    setCalculatedWeight('vide', tonneFromDraft(displayedVideDraft));
+
+    const chargeWeight = numberFrom(document.querySelector('[data-weight="charge"]')?.value);
+    const videWeight = numberFrom(document.querySelector('[data-weight="vide"]')?.value);
+    const announcedWeight = numberFrom(document.querySelector('[name="poids_annonce"]')?.value);
+    const merchandiseWeight = sumMarchandises();
+    let result = null;
+
+    if (chargeWeight !== null && videWeight !== null) {
+      result = chargeWeight - videWeight;
+    } else if (merchandiseWeight) {
+      result = merchandiseWeight;
+    } else if (announcedWeight !== null) {
+      result = announcedWeight;
+    }
+
+    if (resultWeightField && resultWeightField.dataset.userEdited !== '1') {
+      const hasExistingValue = String(resultWeightField.value || '').trim() !== '';
+      if (!(isInitializingComputedFields && hasExistingValue)) {
+        resultWeightField.value = result === null ? '' : formatTonnes(result);
+      }
+    }
+    updateWeightValidationMessage();
+  }
+
+  function validateMerchandiseTotal() {
+    const resultWeight = numberFrom(document.querySelector('[data-result-weight]')?.value);
+    if (resultWeight === null) return null;
+
+    const weights = marchandiseWeights();
+    if (!weights.length) return null;
+
+    const merchandiseTotal = weights.reduce((sum, value) => sum + value, 0);
+    const tolerance = 0.001;
+
+    if (Math.abs(merchandiseTotal - resultWeight) > tolerance) {
+      return `Attention : la somme des poids des marchandises (${formatTonnes(merchandiseTotal)} t) est différente du poids résultant (${formatTonnes(resultWeight)} t).`;
+    }
+
+    return null;
+  }
+
+  function updateWeightValidationMessage() {
+    if (!weightValidationMessage) return;
+    const validationMessage = validateMerchandiseTotal();
+    weightValidationMessage.hidden = !validationMessage;
+    weightValidationMessage.textContent = validationMessage || '';
+  }
+
+  function showPhotoError(message) {
+    if (photoErrorMessage) {
+      photoErrorMessage.hidden = !message;
+      photoErrorMessage.textContent = message || '';
+    }
+
+    if (message) {
+      window.AppToast?.error(message);
+    }
+  }
+
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      image.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(image);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("La photo n'a pas pu être lue."));
+      };
+      image.src = objectUrl;
+    });
+  }
+
+  function canvasToJpegDataUrl(canvas, quality) {
+    if (typeof canvas.toDataURL === 'function') {
+      return canvas.toDataURL('image/jpeg', quality);
+    }
+
+    return '';
+  }
+
+  async function compressPhotoFile(file) {
+    const image = await loadImageFile(file);
+    const sourceWidth = image.naturalWidth || image.width;
+    const sourceHeight = image.naturalHeight || image.height;
+
+    if (!sourceWidth || !sourceHeight) {
+      throw new Error("La photo n'a pas pu être lue.");
+    }
+
+    const scale = Math.min(1, maxPhotoEdge / Math.max(sourceWidth, sourceHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error("La photo n'a pas pu être préparée.");
+    }
+
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    let quality = photoJpegQuality;
+    let dataUrl = canvasToJpegDataUrl(canvas, quality);
+
+    while (dataUrl.length > maxPhotoDataUrlLength && quality > 0.46) {
+      quality -= 0.08;
+      dataUrl = canvasToJpegDataUrl(canvas, quality);
+    }
+
+    if (!dataUrl || dataUrl.length > maxPhotoDataUrlLength) {
+      throw new Error('Cette photo reste trop lourde après compression.');
+    }
+
+    return dataUrl;
+  }
+
+  function trackPhotoTask(task) {
+    pendingPhotoTasks.push(task);
+    task.finally(() => {
+      pendingPhotoTasks = pendingPhotoTasks.filter((currentTask) => currentTask !== task);
+    });
+  }
+
+  async function waitForPendingPhotos() {
+    if (!pendingPhotoTasks.length) return;
+    await Promise.allSettled([...pendingPhotoTasks]);
+  }
+
+  function appendPhoto(dataUrl) {
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = '';
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = 'photos';
+    hidden.value = dataUrl;
+    photoPreview.append(img, hidden);
+  }
+
+  function addPhotoFiles(files) {
+    [...files].forEach((file) => {
+      if (!file.type.startsWith('image/')) return;
+      const task = compressPhotoFile(file)
+        .then((dataUrl) => {
+          appendPhoto(dataUrl);
+          showPhotoError('');
+        })
+        .catch((error) => {
+          showPhotoError(error.message || "La photo n'a pas pu être ajoutée.");
+        });
+      trackPhotoTask(task);
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    const clearTarget = event.target.closest('[data-clear]');
+    if (clearTarget) {
+      const field = document.querySelector(clearTarget.dataset.clear);
+      if (field) field.value = '';
+      return;
+    }
+
+    const removeButton = event.target.closest('[data-remove-row]');
+    if (removeButton) {
+      removeRow(removeButton);
+    }
+  });
+
+  measureForm.addEventListener('input', (event) => {
+    rememberManualSummaryEdit(event);
+    updateComputedFields();
+  });
+  measureForm.addEventListener('change', (event) => {
+    rememberManualSummaryEdit(event);
+    if (event.target?.matches?.('[name="marchandise_nom"]')) {
+      normalizeDisplayedWeightFieldsForPrecision();
+      requestResultWeightRecompute();
+    }
+    updateComputedFields();
+  });
+  measureForm.addEventListener('focusout', (event) => {
+    if (!event.target?.matches?.(weightPrecisionSelector)) return;
+    normalizeWeightFieldForPrecision(event.target);
+    updateComputedFields();
+  });
+  auteurSelect?.addEventListener('change', syncAuthorName);
+  clientSelect?.addEventListener('change', () => {
+    normalizeDisplayedWeightFieldsForPrecision();
+    requestResultWeightRecompute();
+    updateComputedFields();
+  });
+  bateauSelect.addEventListener('change', () => {
+    document.querySelectorAll('[data-weight]').forEach((field) => {
+      setWeightManual(field.dataset.weight, false);
+      allowWeightRecompute(field.dataset.weight);
+    });
+    requestResultWeightRecompute();
+    updatePreviousBoatLink();
+    updateScaleRows();
+    updateComputedFields();
+  });
+  measureForm.addEventListener('submit', async (event) => {
+    removeVideRequiredAttributes();
+
+    if (pendingPhotoTasks.length) {
+      event.preventDefault();
+      await waitForPendingPhotos();
+      if (typeof measureForm.requestSubmit === 'function') {
+        measureForm.requestSubmit(event.submitter || undefined);
+      } else {
+        measureForm.submit();
+      }
+      return;
+    }
+
+    normalizeDisplayedWeightFieldsForPrecision();
+    updateComputedFields();
+    updateWeightValidationMessage();
+  });
+
+  cameraInput.addEventListener('change', () => {
+    addPhotoFiles(cameraInput.files || []);
+    cameraInput.value = '';
+  });
+
+  photoInput.addEventListener('change', () => {
+    addPhotoFiles(photoInput.files || []);
+    photoInput.value = '';
+  });
+
+  document.getElementById('clearPhotosBtn').addEventListener('click', () => {
+    photoPreview.innerHTML = '';
+  });
+
+  photoDropzone.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    photoDropzone.classList.add('is-dragging');
+  });
+
+  photoDropzone.addEventListener('dragleave', () => {
+    photoDropzone.classList.remove('is-dragging');
+  });
+
+  photoDropzone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    photoDropzone.classList.remove('is-dragging');
+    addPhotoFiles(event.dataTransfer.files || []);
+  });
+
+  removeVideRequiredAttributes();
+  updateScaleRows();
+  updatePreviousBoatLink();
+  syncAuthorName();
+  normalizeDisplayedWeightFieldsForPrecision();
+  updateComputedFields();
+  protectInitialWeightFields();
+  isInitializingComputedFields = false;
+</script>

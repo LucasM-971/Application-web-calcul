@@ -1,0 +1,971 @@
+<%
+  const clientRows = (typeof clients !== 'undefined' && Array.isArray(clients)) ? clients : [];
+  const safeClientRows = clientRows.map((client) => {
+    if (!client || typeof client !== 'object') return client;
+    const { password, ...safeClient } = client;
+    return safeClient;
+  });
+  const portRows = (typeof ports !== 'undefined' && Array.isArray(ports)) ? ports : [];
+  const currentUser = (typeof user !== 'undefined' && user) ? user : null;
+  const canViewClientTariffs = currentUser && currentUser.role === 'admin';
+  const clientEmailColumns = ['email', 'mail1', 'mail2', 'mail3', 'mail4', 'mail5', 'mail6', 'mail7', 'mail8', 'mail9', 'mail10'];
+  const clientEmailList = (client) => {
+    const values = Array.isArray(client && client.emails)
+      ? client.emails
+      : clientEmailColumns.map((column) => client && client[column]);
+    const seen = new Set();
+    return values
+      .map((value) => String(value || '').trim())
+      .filter(Boolean)
+      .filter((value) => {
+        const key = value.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  };
+%>
+<div class="container">
+  <div class="header-nav">
+    <a href="/home" class="back-link" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg> 
+      Retour
+    </a>
+  </div>
+
+  <h1>Gestion des clients</h1>
+
+  <div class="toolbar">
+    <div class="search-wrapper">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="search-input" placeholder="Rechercher un client..." onkeyup="filterClients(this.value)">
+    </div>
+    <button class="btn btn-dark" id="openModalBtn">+ Ajouter un client</button>
+  </div>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 80px;">Logo</th>
+          <th>Nom</th>
+          <th>Contact</th>
+          <th>Email</th>
+          <th>Email bon</th>
+          <th>Téléphone</th>
+          <th>Identifiant</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="clientTableBody">
+        <% safeClientRows.forEach((client, idx) => { %>
+          <%
+            const clientName = client && client.name ? String(client.name) : '';
+            const clientId = client && (client.id ?? client._id ?? idx);
+            const clientLogin = client && (client.loginIdentifier || client.login) ? String(client.loginIdentifier || client.login) : '';
+            const clientEmails = clientEmailList(client);
+            const clientEmailBon = client && (client.emailBon || client.email_bon) ? String(client.emailBon || client.email_bon) : '';
+          %>
+          <tr data-name="<%= clientName.toLowerCase() %>">
+            <td><div style="width:32px; height:32px; background:#eee; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:10px;"><%= client && client.logoData ? 'IMG' : '-' %></div></td>
+            <td><strong><%= clientName || '-' %></strong></td>
+            <td><%= client && client.contact ? client.contact : '-' %></td>
+            <td>
+              <% if (clientEmails.length) { %>
+                <div class="email-list-display">
+                  <% clientEmails.forEach((email) => { %>
+                    <span><%= email %></span>
+                  <% }) %>
+                </div>
+              <% } else { %>
+                -
+              <% } %>
+            </td>
+            <td><%= clientEmailBon || '-' %></td>
+            <td><%= client && client.phone ? client.phone : '-' %></td>
+            <td><%= clientLogin || '-' %></td>
+            <td>
+              <div class="action-links">
+                <a href="#" class="link-edit" onclick="modifierClient('<%= idx %>'); return false;">Modifier</a>
+                <a href="#" class="link-delete" style="color: #dc2626; margin-left: 10px;" onclick="supprimerClient('<%= clientId %>'); return false;">Supprimer</a>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mobile-card-list" id="clientMobileList">
+    <% if (safeClientRows.length === 0) { %>
+      <div class="empty-state empty-state-card">Aucun client enregistré.</div>
+    <% } %>
+    <% safeClientRows.forEach((client, idx) => { %>
+      <%
+        const clientName = client && client.name ? String(client.name) : '';
+        const clientId = client && (client.id ?? client._id ?? idx);
+        const clientLogin = client && (client.loginIdentifier || client.login) ? String(client.loginIdentifier || client.login) : '';
+        const clientEmails = clientEmailList(client);
+        const clientEmailBon = client && (client.emailBon || client.email_bon) ? String(client.emailBon || client.email_bon) : '';
+      %>
+      <div class="client-card" data-name="<%= clientName.toLowerCase() %>">
+        <div class="card-header">
+          <div class="card-name"><%= clientName || '-' %></div>
+        </div>
+        <div class="card-info">
+          <div class="card-info-item">
+            <span class="card-label">Contact</span>
+            <span class="card-value"><%= client && client.contact ? client.contact : '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Email</span>
+            <span class="card-value"><%= clientEmails.length ? clientEmails.join(', ') : '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Email bon</span>
+            <span class="card-value"><%= clientEmailBon || '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Téléphone</span>
+            <span class="card-value"><%= client && client.phone ? client.phone : '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Identifiant</span>
+            <span class="card-value"><%= clientLogin || '-' %></span>
+          </div>
+        </div>
+        <div class="card-actions">
+          <a href="#" class="link-edit" onclick="modifierClient('<%= idx %>'); return false;">Modifier</a>
+          <a href="#" class="link-delete" onclick="supprimerClient('<%= clientId %>'); return false;">Supprimer</a>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<div class="modal-overlay" id="clientModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2 id="modalTitle">Nouveau client</h2>
+      <button class="close-btn" id="closeModalIcon">✕</button>
+    </div>
+    
+    <div class="modal-body">
+      <form action="/api/clients" method="POST" id="clientForm">
+        <input type="hidden" name="_method" id="formMethod" value="POST">
+
+        <div class="form-section">
+          <div class="form-section-title">Informations générales</div>
+          <div class="form-group">
+            <label>Nom client <span class="required">*</span></label>
+            <input type="text" name="name" placeholder="Nom du client" required>
+          </div>
+          <div class="form-group">
+            <label>Contact</label>
+            <input type="text" name="contact" placeholder="Nom du contact">
+          </div>
+          <div class="form-group">
+            <label>Adresse contact</label>
+            <textarea name="address" placeholder="Adresse complète" rows="2"></textarea>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-group">
+            <label>Téléphone</label>
+            <input type="text" name="phone" placeholder="0612345678">
+          </div>
+          <div class="form-group">
+            <label>Emails</label>
+            <div class="email-fields" id="clientEmailFields"></div>
+            <button type="button" class="btn btn-outline btn-add-email" id="addClientEmailBtn">+ Ajouter un email</button>
+          </div>
+          <div class="form-group">
+            <label>Email bon</label>
+            <input type="email" name="emailBon" placeholder="email@exemple.com">
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Facturation</div>
+          <div class="form-group">
+            <label>N° TVA</label>
+            <input type="text" name="tva" placeholder="FR12345678901">
+          </div>
+          <div class="form-group">
+            <label>Code facturation</label>
+            <input type="text" name="billingCode" placeholder="CODE123">
+          </div>
+          <label class="checkbox-group">
+            <input type="checkbox" name="invoiceByEmail"> Facture par email
+          </label>
+          <label class="checkbox-group">
+            <input type="checkbox" name="preserveWeightDecimals"> Conserver les décimales des poids
+          </label>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Logo du client</div>
+          <input type="hidden" name="logoData" id="logoData">
+          <input type="hidden" name="logoUnchanged" id="logoUnchanged" value="0">
+          <label class="dropzone logo-dropzone" for="logoInput">
+            <input type="file" id="logoInput" accept="image/*" hidden>
+            <span id="logoPreview">Importer le logo du client</span>
+          </label>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Connexion</div>
+          <div class="form-group">
+            <label>Identifiant</label>
+            <input type="text" name="loginIdentifier" placeholder="Identifiant">
+          </div>
+          <div class="form-group">
+            <label>Mot de passe</label>
+            <input type="text" name="loginPassword" placeholder="Mot de passe" autocomplete="off">
+            <input type="hidden" name="storedLoginPassword">
+          </div>
+        </div>
+
+        <% if (canViewClientTariffs) { %>
+        <div class="form-section tariff-editor">
+          <div class="form-section-title">Tarifs personnalisés par port</div>
+
+          <div class="form-group">
+            <label>Port avec sélection + option</label>
+            <select id="tariffPortSelect">
+              <option value="">Sélectionner un port</option>
+              <% portRows.forEach((port) => { %>
+                <option value="<%= port %>"><%= port %></option>
+              <% }) %>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Option / nouveau port</label>
+            <input type="text" id="tariffCustomPort" placeholder="Nom du port ou option">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif de base (€)</label>
+            <input type="number" id="tariffBase" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif > 1000 tonnes (€)</label>
+            <input type="number" id="tariffOver1000" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif convoi (€)</label>
+            <input type="number" id="tariffConvoy" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif arrivé (€)</label>
+            <input type="number" id="tariffArrival" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif arrivé convoi (€)</label>
+            <input type="number" id="tariffArrivalConvoy" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif journée (€)</label>
+            <input type="number" id="tariffDay" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <div class="form-group">
+            <label>Tarif journée camion (€)</label>
+            <input type="number" id="tariffTruckDay" placeholder="0.00" step="0.01" min="0">
+          </div>
+
+          <button type="button" class="btn btn-dark btn-add-tariff" id="addTariffBtn">Ajouter tarif</button>
+
+          <div class="tariff-empty" id="tariffEmpty">Aucun tarif ajouté</div>
+          <div class="tariff-table-wrap" id="tariffTableWrap" hidden>
+            <table class="tariff-table">
+              <thead>
+                <tr>
+                  <th>Port</th>
+                  <th>Base (€)</th>
+                  <th>&gt; 1000 tonnes (€)</th>
+                  <th>Convoi (€)</th>
+                  <th>Arrivé (€)</th>
+                  <th>Arrivé convoi (€)</th>
+                  <th>Journée (€)</th>
+                  <th>Journée camion (€)</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="tariffTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <% } %>
+
+        <div class="form-section recap-section">
+          <div class="form-section-title">Récapitulatif avant enregistrement</div>
+          <div class="recap-card" id="clientRecap">
+            <div><span>Client</span><strong data-recap="name">Non renseigné</strong></div>
+            <div><span>Contact</span><strong data-recap="contact">Non renseigné</strong></div>
+            <div><span>Email</span><strong data-recap="email">Non renseigné</strong></div>
+            <div><span>Email bon</span><strong data-recap="emailBon">Non renseigné</strong></div>
+            <div><span>Facturation</span><strong data-recap="billing">Non renseigné</strong></div>
+            <div><span>Connexion</span><strong data-recap="login">Non renseigné</strong></div>
+            <% if (canViewClientTariffs) { %>
+            <div><span>Tarifs ajoutés</span><strong data-recap="tariffs">0</strong></div>
+            <% } %>
+          </div>
+        </div>
+      </form>
+    </div>
+    
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="closeModalBtn">Annuler</button>
+      <button type="submit" form="clientForm" class="btn btn-dark" id="modalSubmitBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+	  const modal = document.getElementById('clientModal');
+	  const clientForm = document.getElementById('clientForm');
+	  const modalTitle = document.getElementById('modalTitle');
+	  const modalSubmitBtn = document.getElementById('modalSubmitBtn');
+	  const tariffTableWrap = document.getElementById('tariffTableWrap');
+	  const tariffTableBody = document.getElementById('tariffTableBody');
+	  const tariffEmpty = document.getElementById('tariffEmpty');
+	  const logoInput = document.getElementById('logoInput');
+	  const logoData = document.getElementById('logoData');
+	  const logoUnchanged = document.getElementById('logoUnchanged');
+	  const logoPreview = document.getElementById('logoPreview');
+	  const deletePortSelect = document.getElementById('deletePortSelect');
+	  const deletePortBtn = document.getElementById('deletePortBtn');
+	  const clientPasswordInput = clientForm.querySelector('[name="loginPassword"]');
+	  const clientStoredPasswordInput = clientForm.querySelector('[name="storedLoginPassword"]');
+	  const clientEmailFields = document.getElementById('clientEmailFields');
+	  const addClientEmailBtn = document.getElementById('addClientEmailBtn');
+	  const clientEmailColumns = ['email', 'mail1', 'mail2', 'mail3', 'mail4', 'mail5', 'mail6', 'mail7', 'mail8', 'mail9', 'mail10'];
+	  const maxClientEmails = clientEmailColumns.length;
+	  const recapFields = {
+	    name: document.querySelector('[data-recap="name"]'),
+	    contact: document.querySelector('[data-recap="contact"]'),
+	    email: document.querySelector('[data-recap="email"]'),
+	    emailBon: document.querySelector('[data-recap="emailBon"]'),
+	    billing: document.querySelector('[data-recap="billing"]'),
+	    login: document.querySelector('[data-recap="login"]'),
+	    tariffs: document.querySelector('[data-recap="tariffs"]'),
+	  };
+	  let tariffCount = 0;
+	  let pendingLogoTask = null;
+	  let lastClientFormIssueToast = 0;
+	  const maxClientLogoEdge = 900;
+	  const maxClientLogoDataUrlLength = 700 * 1024;
+	  const clientLogoJpegQuality = 0.82;
+
+	  function truthyFlag(value) {
+	    return value === true || value === 1 || value === '1' || value === 'on';
+	  }
+  
+  const clientsData = <%- JSON.stringify(safeClientRows)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029') %>;
+
+	  document.getElementById('openModalBtn').addEventListener('click', () => {
+	    clientForm.reset();
+	    setClientEmailFields([]);
+	    clientForm.action = '/api/clients';
+	    modalTitle.textContent = "Nouveau client";
+	    modalSubmitBtn.textContent = "Enregistrer";
+	    resetTariffs();
+	    logoData.value = '';
+	    if (logoInput) logoInput.value = '';
+	    if (logoUnchanged) logoUnchanged.value = '0';
+	    logoPreview.textContent = 'Importer le logo du client';
+	    logoPreview.style.backgroundImage = '';
+	    if (clientStoredPasswordInput) clientStoredPasswordInput.value = '';
+	    updateRecap();
+	    modal.classList.add('active');
+	  });
+
+  function modifierClient(idx) {
+    const clie = clientsData[idx];
+    if (!clie) return;
+
+    clientForm.reset();
+    modalTitle.textContent = "Modifier le client";
+    modalSubmitBtn.textContent = "Enregistrer les modifications";
+    
+    clientForm.action = '/api/clients/' + (clie.id || clie._id);
+    
+    clientForm.querySelector('[name="name"]').value = clie.name || '';
+    clientForm.querySelector('[name="contact"]').value = clie.contact || '';
+    clientForm.querySelector('[name="address"]').value = clie.contactAddress || clie.address || '';
+    clientForm.querySelector('[name="phone"]').value = clie.phone || '';
+    setClientEmailFields(emailListFromClient(clie));
+	    clientForm.querySelector('[name="emailBon"]').value = clie.emailBon || clie.email_bon || '';
+	    clientForm.querySelector('[name="tva"]').value = clie.vatNumber || clie.tva || '';
+	    clientForm.querySelector('[name="billingCode"]').value = clie.billingCode || '';
+	    clientForm.querySelector('[name="invoiceByEmail"]').checked = !!clie.invoiceByEmail;
+	    clientForm.querySelector('[name="preserveWeightDecimals"]').checked = truthyFlag(clie.preserveWeightDecimals);
+	    clientForm.querySelector('[name="loginIdentifier"]').value = clie.loginIdentifier || clie.login || '';
+	    if (clientPasswordInput) clientPasswordInput.value = clie.storedPassword || '';
+	    if (clientStoredPasswordInput) clientStoredPasswordInput.value = clie.storedPassword || '';
+	    logoData.value = '';
+	    if (logoInput) logoInput.value = '';
+	    if (logoUnchanged) logoUnchanged.value = clie.logoData ? '1' : '0';
+	    if (clie.logoData) {
+	      logoPreview.textContent = '';
+	      logoPreview.style.backgroundImage = `url(${clie.logoData})`;
+	    } else {
+	      logoPreview.textContent = 'Importer le logo du client';
+	      logoPreview.style.backgroundImage = '';
+	    }
+	    resetTariffs();
+	    (clie.tariffs || []).forEach((tariff) => addTariff({
+	      port: tariff.port || '',
+	      customPort: '',
+	      base: tariff.base || '',
+	      over1000: tariff.over1000 || '',
+	      convoy: tariff.convoy || '',
+	      arrival: tariff.arrival || '',
+	      arrivalConvoy: tariff.arrivalConvoy || '',
+	      day: tariff.day || '',
+	      truckDay: tariff.truckDay || '',
+	    }));
+	    updateRecap();
+
+	    modal.classList.add('active');
+	  }
+
+  const closeModal = () => modal.classList.remove('active');
+  [document.getElementById('closeModalBtn'), document.getElementById('closeModalIcon')].forEach(btn => {
+    btn.addEventListener('click', closeModal);
+  });
+
+  window.onclick = (event) => { if (event.target == modal) closeModal(); };
+
+	  function filterClients(query) {
+    const rows = document.querySelectorAll('#clientTableBody tr');
+    rows.forEach(row => {
+      const name = row.getAttribute('data-name');
+      row.style.display = name.includes(query.toLowerCase()) ? '' : 'none';
+    });
+    document.querySelectorAll('#clientMobileList .client-card').forEach(card => {
+      const name = card.getAttribute('data-name');
+      card.style.display = name.includes(query.toLowerCase()) ? '' : 'none';
+    });
+  }
+
+	  function supprimerClient(id) {
+    if(confirm('Supprimer ce client ?')) {
+      if (window.AppToast && typeof window.AppToast.deleteAndReload === 'function') {
+        window.AppToast.deleteAndReload('/api/clients/' + id, {
+          successMessage: 'Client supprimé avec succès.',
+          errorMessage: 'Erreur lors de la suppression du client.',
+        });
+        return;
+      }
+
+      fetch('/api/clients/' + id, { method: 'DELETE' })
+        .then(response => {
+          if (response.ok) {
+            window.location.reload();
+            return;
+          }
+
+          alert('Erreur lors de la suppression du client.');
+        })
+        .catch(error => {
+          console.error('Erreur:', error);
+          alert('Impossible de joindre le serveur.');
+        });
+    }
+	  }
+
+	  function removePortOption(portName) {
+	    [deletePortSelect, document.getElementById('tariffPortSelect')].forEach((select) => {
+	      if (!select) return;
+	      [...select.options].forEach((option) => {
+	        if (option.value === portName) option.remove();
+	      });
+	      if (select === deletePortSelect && select.options.length <= 1) {
+	        select.disabled = true;
+	        if (deletePortBtn) deletePortBtn.disabled = true;
+	      }
+	    });
+	  }
+
+	  async function supprimerPort() {
+	    const portName = deletePortSelect?.value || '';
+	    if (!portName) {
+	      window.AppToast?.error('Sélectionnez un port à supprimer.');
+	      return;
+	    }
+
+	    if (!confirm(`Supprimer le port "${portName}" ?`)) return;
+
+	    if (deletePortBtn) {
+	      deletePortBtn.disabled = true;
+	      deletePortBtn.classList.add('is-loading');
+	    }
+
+	    try {
+	      const response = await fetch('/api/ports', {
+	        method: 'DELETE',
+	        headers: {
+	          'Content-Type': 'application/json',
+	          Accept: 'application/json',
+	          'X-Requested-With': 'XMLHttpRequest',
+	        },
+	        body: JSON.stringify({ name: portName }),
+	      });
+
+	      if (!response.ok) {
+	        const message = response.headers.get('content-type')?.includes('application/json')
+	          ? (await response.json().catch(() => ({}))).error
+	          : await response.text();
+	        throw new Error(message || 'Erreur lors de la suppression du port.');
+	      }
+
+	      removePortOption(portName);
+	      window.AppToast?.success('Port supprimé avec succès.');
+	    } catch (error) {
+	      console.error(error);
+	      window.AppToast?.error(error.message || 'Impossible de supprimer le port.');
+	    } finally {
+	      if (deletePortBtn) {
+	        deletePortBtn.classList.remove('is-loading');
+	        deletePortBtn.disabled = deletePortSelect ? deletePortSelect.disabled : true;
+	      }
+	    }
+	  }
+
+	  function valueOrDash(value) {
+	    return value && String(value).trim() ? value : 'Non renseigné';
+	  }
+
+	  function emailListFromClient(client) {
+	    const values = Array.isArray(client && client.emails)
+	      ? client.emails
+	      : clientEmailColumns.map((column) => client && client[column]);
+	    const seen = new Set();
+	    return values
+	      .map((value) => String(value || '').trim())
+	      .filter(Boolean)
+	      .filter((value) => {
+	        const key = value.toLowerCase();
+	        if (seen.has(key)) return false;
+	        seen.add(key);
+	        return true;
+	      });
+	  }
+
+	  function clientEmailValues() {
+	    if (!clientEmailFields) return [];
+	    return [...clientEmailFields.querySelectorAll('input[name="emails"]')]
+	      .map((input) => input.value.trim())
+	      .filter(Boolean);
+	  }
+
+	  function updateClientEmailRemoveButtons() {
+	    if (!clientEmailFields) return;
+	    const rows = clientEmailFields.querySelectorAll('.email-field-row');
+	    rows.forEach((row) => {
+	      const button = row.querySelector('.email-remove-btn');
+	      if (button) button.disabled = rows.length <= 1;
+	    });
+	    if (addClientEmailBtn) addClientEmailBtn.disabled = rows.length >= maxClientEmails;
+	  }
+
+	  function addClientEmailField(value = '') {
+	    if (!clientEmailFields) return;
+	    if (!value && clientEmailFields.querySelectorAll('input[name="emails"]').length >= maxClientEmails) return;
+	    const row = document.createElement('div');
+	    row.className = 'email-field-row';
+
+	    const input = document.createElement('input');
+	    input.type = 'email';
+	    input.name = 'emails';
+	    input.placeholder = 'email@exemple.com';
+	    input.value = value;
+
+	    const removeButton = document.createElement('button');
+	    removeButton.type = 'button';
+	    removeButton.className = 'email-remove-btn';
+	    removeButton.textContent = 'Supprimer';
+	    removeButton.addEventListener('click', () => {
+	      row.remove();
+	      if (!clientEmailFields.querySelector('input[name="emails"]')) {
+	        addClientEmailField();
+	      }
+	      updateClientEmailRemoveButtons();
+	      updateRecap();
+	    });
+
+	    row.append(input, removeButton);
+	    clientEmailFields.appendChild(row);
+	    updateClientEmailRemoveButtons();
+	  }
+
+	  function setClientEmailFields(values = []) {
+	    if (!clientEmailFields) return;
+	    clientEmailFields.innerHTML = '';
+	    const emails = values.map((value) => String(value || '').trim()).filter(Boolean).slice(0, maxClientEmails);
+	    (emails.length ? emails : ['']).forEach((email) => addClientEmailField(email));
+	  }
+
+	  function resetTariffs() {
+	    tariffCount = 0;
+	    if (tariffTableBody) tariffTableBody.innerHTML = '';
+	    if (tariffEmpty) tariffEmpty.style.display = 'block';
+	    if (tariffTableWrap) tariffTableWrap.hidden = true;
+	    updateRecap();
+	  }
+
+	  function formatTariffInputValue(value) {
+	    return String(value ?? '').trim().replace(',', '.');
+	  }
+
+	  function updateTariffState() {
+	    tariffCount = tariffTableBody ? tariffTableBody.querySelectorAll('.tariff-table-row').length : 0;
+	    if (tariffEmpty) tariffEmpty.style.display = tariffCount ? 'none' : 'block';
+	    if (tariffTableWrap) tariffTableWrap.hidden = !tariffCount;
+	    updateRecap();
+	  }
+
+	  function appendTariffInput(cell, name, value, label, hidden = false) {
+	    const input = document.createElement('input');
+	    input.name = name;
+	    input.value = hidden ? (value || '') : formatTariffInputValue(value);
+	    input.type = hidden ? 'hidden' : 'number';
+	    if (!hidden) {
+	      cell.dataset.label = label;
+	      input.min = '0';
+	      input.step = '0.01';
+	      input.inputMode = 'decimal';
+	      input.placeholder = '0.00';
+	      input.setAttribute('aria-label', label);
+	      input.className = 'tariff-table-input';
+	    }
+	    cell.appendChild(input);
+	    return input;
+	  }
+
+	  function addTariff(values = {}) {
+	    if (!tariffTableBody) return;
+	    const displayPort = values.customPort || values.port || 'Port non renseigné';
+	    const row = document.createElement('tr');
+	    row.className = 'tariff-table-row';
+
+	    const portCell = document.createElement('td');
+	    portCell.className = 'tariff-port-cell';
+	    portCell.dataset.label = 'Port';
+	    const portName = document.createElement('strong');
+	    portName.textContent = displayPort;
+	    appendTariffInput(portCell, 'tariffPort', values.port, 'Port', true);
+	    appendTariffInput(portCell, 'tariffCustomPort', values.customPort, 'Option / nouveau port', true);
+	    portCell.appendChild(portName);
+	    row.appendChild(portCell);
+
+	    [
+	      ['tariffBase', values.base, `Tarif de base ${displayPort}`],
+	      ['tariffOver1000', values.over1000, `Tarif > 1000 tonnes ${displayPort}`],
+	      ['tariffConvoy', values.convoy, `Tarif convoi ${displayPort}`],
+	      ['tariffArrival', values.arrival, `Tarif arrivé ${displayPort}`],
+	      ['tariffArrivalConvoy', values.arrivalConvoy, `Tarif arrivé convoi ${displayPort}`],
+	      ['tariffDay', values.day, `Tarif journée ${displayPort}`],
+	      ['tariffTruckDay', values.truckDay, `Tarif journée camion ${displayPort}`],
+	    ].forEach(([name, value, label]) => {
+	      const cell = document.createElement('td');
+	      appendTariffInput(cell, name, value, label);
+	      row.appendChild(cell);
+	    });
+
+	    const actionCell = document.createElement('td');
+	    actionCell.className = 'tariff-action-cell';
+	    const removeButton = document.createElement('button');
+	    removeButton.type = 'button';
+	    removeButton.className = 'tariff-remove-btn';
+	    removeButton.textContent = 'Supprimer';
+	    removeButton.addEventListener('click', () => {
+	      row.remove();
+	      updateTariffState();
+	    });
+	    actionCell.appendChild(removeButton);
+	    row.appendChild(actionCell);
+	    tariffTableBody.appendChild(row);
+	    updateTariffState();
+	  }
+
+	  function updateRecap() {
+	    if (!recapFields.name) return;
+	    const name = clientForm.querySelector('[name="name"]').value;
+	    const contact = clientForm.querySelector('[name="contact"]').value;
+	    const emails = clientEmailValues();
+	    const emailBon = clientForm.querySelector('[name="emailBon"]').value;
+	    const billingCode = clientForm.querySelector('[name="billingCode"]').value;
+	    const tva = clientForm.querySelector('[name="tva"]').value;
+	    const login = clientForm.querySelector('[name="loginIdentifier"]').value;
+	    recapFields.name.textContent = valueOrDash(name);
+	    recapFields.contact.textContent = valueOrDash(contact);
+	    recapFields.email.textContent = valueOrDash(emails.join(' · '));
+	    if (recapFields.emailBon) recapFields.emailBon.textContent = valueOrDash(emailBon);
+	    recapFields.billing.textContent = valueOrDash([billingCode, tva].filter(Boolean).join(' · '));
+	    recapFields.login.textContent = valueOrDash(login);
+	    if (recapFields.tariffs) recapFields.tariffs.textContent = String(tariffCount);
+	  }
+
+	  function setLogoPreview(dataUrl) {
+	    logoPreview.textContent = '';
+	    logoPreview.style.backgroundImage = `url(${dataUrl})`;
+	  }
+
+	  function readFileAsDataUrl(file) {
+	    return new Promise((resolve, reject) => {
+	      const reader = new FileReader();
+	      reader.onload = () => resolve(reader.result || '');
+	      reader.onerror = () => reject(new Error("Le logo n'a pas pu être lu."));
+	      reader.readAsDataURL(file);
+	    });
+	  }
+
+	  function loadLogoImage(file) {
+	    return new Promise((resolve, reject) => {
+	      const image = new Image();
+	      const objectUrl = URL.createObjectURL(file);
+	      image.onload = () => {
+	        URL.revokeObjectURL(objectUrl);
+	        resolve(image);
+	      };
+	      image.onerror = () => {
+	        URL.revokeObjectURL(objectUrl);
+	        reject(new Error("Le logo n'a pas pu être lu."));
+	      };
+	      image.src = objectUrl;
+	    });
+	  }
+
+	  function logoCanvasToDataUrl(canvas, quality) {
+	    if (typeof canvas.toDataURL === 'function') {
+	      return canvas.toDataURL('image/jpeg', quality);
+	    }
+
+	    return '';
+	  }
+
+	  async function compressClientLogo(file) {
+	    if (!file || (file.type && !file.type.startsWith('image/'))) {
+	      throw new Error('Le fichier choisi doit être une image.');
+	    }
+
+	    if (file.type === 'image/svg+xml') {
+	      const dataUrl = await readFileAsDataUrl(file);
+	      if (dataUrl.length > maxClientLogoDataUrlLength) {
+	        throw new Error('Ce logo est trop lourd. Choisissez une image plus légère.');
+	      }
+	      return dataUrl;
+	    }
+
+	    const image = await loadLogoImage(file);
+	    const sourceWidth = image.naturalWidth || image.width;
+	    const sourceHeight = image.naturalHeight || image.height;
+
+	    if (!sourceWidth || !sourceHeight) {
+	      throw new Error("Le logo n'a pas pu être lu.");
+	    }
+
+	    const scale = Math.min(1, maxClientLogoEdge / Math.max(sourceWidth, sourceHeight));
+	    const canvas = document.createElement('canvas');
+	    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+	    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+
+	    const context = canvas.getContext('2d');
+	    if (!context) {
+	      throw new Error("Le logo n'a pas pu être préparé.");
+	    }
+
+	    context.fillStyle = '#fff';
+	    context.fillRect(0, 0, canvas.width, canvas.height);
+	    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+	    let quality = clientLogoJpegQuality;
+	    let dataUrl = logoCanvasToDataUrl(canvas, quality);
+
+	    while (dataUrl.length > maxClientLogoDataUrlLength && quality > 0.46) {
+	      quality -= 0.08;
+	      dataUrl = logoCanvasToDataUrl(canvas, quality);
+	    }
+
+	    if (!dataUrl || dataUrl.length > maxClientLogoDataUrlLength) {
+	      throw new Error('Ce logo reste trop lourd après compression. Choisissez une image plus légère.');
+	    }
+
+	    return dataUrl;
+	  }
+
+	  function trackLogoTask(task) {
+	    pendingLogoTask = task;
+	    task.finally(() => {
+	      if (pendingLogoTask === task) pendingLogoTask = null;
+	    });
+	  }
+
+	  function clientFieldLabel(field) {
+	    const label = field.closest('.form-group')?.querySelector('label');
+	    const text = label ? label.textContent.replace('*', '').trim() : '';
+	    return text || field.getAttribute('aria-label') || field.name || 'Un champ';
+	  }
+
+	  function validateClientFormBeforeSubmit() {
+	    const issues = [];
+	    const nameField = clientForm.querySelector('[name="name"]');
+	    const emailFields = clientEmailFields ? [...clientEmailFields.querySelectorAll('input[name="emails"]')] : [];
+	    const emailBonField = clientForm.querySelector('[name="emailBon"]');
+	    const tariffInputs = tariffTableBody ? [...tariffTableBody.querySelectorAll('.tariff-table-input')] : [];
+
+	    if (!nameField.value.trim()) {
+	      issues.push('Le nom client est obligatoire.');
+	    }
+
+	    emailFields.forEach((field, index) => {
+	      if (field.value.trim() && !field.checkValidity()) {
+	        issues.push(`L'email ${index + 1} n'est pas valide.`);
+	      }
+	    });
+
+	    if (emailBonField.value.trim() && !emailBonField.checkValidity()) {
+	      issues.push("L'email bon n'est pas valide.");
+	    }
+
+	    tariffInputs.forEach((field) => {
+	      const rawValue = field.value.trim();
+	      const value = Number(rawValue.replace(',', '.'));
+	      if (field.validity.badInput) {
+	        issues.push(`${clientFieldLabel(field)} doit être un montant valide.`);
+	        return;
+	      }
+	      if (!rawValue) return;
+	      if (!Number.isFinite(value)) {
+	        issues.push(`${clientFieldLabel(field)} doit être un montant valide.`);
+	      } else if (value < 0) {
+	        issues.push(`${clientFieldLabel(field)} ne peut pas être négatif.`);
+	      }
+	    });
+
+	    if (logoData.value && logoData.value.length > maxClientLogoDataUrlLength) {
+	      issues.push('Le logo est trop lourd. Choisissez une image plus légère.');
+	    }
+
+	    return [...new Set(issues)];
+	  }
+
+	  function showClientFormIssues(issues) {
+	    if (!issues.length) return;
+	    const now = Date.now();
+	    if (now - lastClientFormIssueToast < 300) return;
+	    lastClientFormIssueToast = now;
+	    const message = [
+	      'Le client ne peut pas être enregistré pour les raisons suivantes :',
+	      ...issues.map((issue) => `- ${issue}`),
+	    ].join('\n');
+
+	    if (window.AppToast && typeof window.AppToast.error === 'function') {
+	      window.AppToast.error(message, {
+	        title: 'Enregistrement impossible',
+	        duration: 10000,
+	      });
+	      return;
+	    }
+
+	    alert(message);
+	  }
+
+	  const addTariffBtn = document.getElementById('addTariffBtn');
+	  if (addClientEmailBtn) {
+	    addClientEmailBtn.addEventListener('click', () => {
+	      addClientEmailField();
+	      updateRecap();
+	    });
+	  }
+	  if (deletePortBtn) deletePortBtn.addEventListener('click', supprimerPort);
+	  if (addTariffBtn) addTariffBtn.addEventListener('click', () => {
+	    const values = {
+	      port: document.getElementById('tariffPortSelect').value,
+	      customPort: document.getElementById('tariffCustomPort').value,
+	      base: document.getElementById('tariffBase').value,
+	      over1000: document.getElementById('tariffOver1000').value,
+	      convoy: document.getElementById('tariffConvoy').value,
+	      arrival: document.getElementById('tariffArrival').value,
+	      arrivalConvoy: document.getElementById('tariffArrivalConvoy').value,
+	      day: document.getElementById('tariffDay').value,
+	      truckDay: document.getElementById('tariffTruckDay').value,
+	    };
+	    addTariff(values);
+	    ['tariffPortSelect', 'tariffCustomPort', 'tariffBase', 'tariffOver1000', 'tariffConvoy', 'tariffArrival', 'tariffArrivalConvoy', 'tariffDay', 'tariffTruckDay']
+	      .forEach((id) => {
+	        const field = document.getElementById(id);
+	        if (field) field.value = '';
+	      });
+	  });
+
+	  clientForm.addEventListener('input', updateRecap);
+	  clientForm.addEventListener('change', updateRecap);
+	  clientForm.addEventListener('invalid', () => {
+	    showClientFormIssues(validateClientFormBeforeSubmit());
+	  }, true);
+	  if (modalSubmitBtn) {
+	    modalSubmitBtn.addEventListener('click', () => {
+	      showClientFormIssues(validateClientFormBeforeSubmit());
+	    });
+	  }
+
+	  clientForm.addEventListener('submit', async (event) => {
+	    event.preventDefault();
+	    if (pendingLogoTask) {
+	      await pendingLogoTask.catch(() => {});
+	    }
+	    if (logoUnchanged?.value === '1') {
+	      logoData.value = '';
+	    }
+	    const formIssues = validateClientFormBeforeSubmit();
+	    if (formIssues.length) {
+	      showClientFormIssues(formIssues);
+	      return;
+	    }
+	    const isEditing = clientForm.action.includes('/api/clients/');
+	    if (!window.AppToast || typeof window.AppToast.submitForm !== 'function') {
+	      clientForm.submit();
+	      return;
+	    }
+	    window.AppToast.submitForm(clientForm, {
+	      submitButton: modalSubmitBtn,
+	      successMessage: isEditing ? 'Client modifié avec succès.' : 'Client créé avec succès.',
+	      errorMessage: isEditing ? 'Erreur lors de la modification du client.' : 'Erreur lors de la création du client.',
+	    });
+	  });
+
+	  logoInput.addEventListener('change', () => {
+	    const file = logoInput.files && logoInput.files[0];
+	    if (!file) return;
+	    const task = compressClientLogo(file)
+	      .then((dataUrl) => {
+	        logoData.value = dataUrl;
+	        if (logoUnchanged) logoUnchanged.value = '0';
+	        setLogoPreview(dataUrl);
+	        updateRecap();
+	      })
+	      .catch((error) => {
+	        logoInput.value = '';
+	        logoData.value = '';
+	        window.AppToast?.error(error.message || "Le logo n'a pas pu être ajouté.");
+	      });
+	    trackLogoTask(task);
+	  });
+	</script>

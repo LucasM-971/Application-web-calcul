@@ -1,0 +1,75 @@
+<%
+  const currentBoat = (typeof boat !== 'undefined' && boat) ? boat : {};
+  const isEditing = typeof id !== 'undefined' && id;
+  const currentActionUrl = (typeof actionUrl !== 'undefined' && actionUrl) ? actionUrl : '/bateau';
+  const currentSubmitLabel = (typeof submitLabel !== 'undefined' && submitLabel) ? submitLabel : 'Enregistrer';
+%>
+
+<div class="container">
+  <div class="header-nav">
+    <a href="/bateau" class="back-link" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg>
+      Retour
+    </a>
+  </div>
+
+  <h1><%= isEditing ? 'Modifier le bateau' : 'Ajouter un bateau' %></h1>
+
+  <div class="table-container" style="max-width: 760px; padding: 1.5rem; overflow: visible;">
+    <form id="boatEditForm" action="<%= currentActionUrl %>" method="POST">
+      <div class="form-section">
+        <div class="form-section-title">Informations générales</div>
+        <div class="form-group">
+          <label>Nom du bateau <span class="required">*</span></label>
+          <input type="text" name="name" value="<%= currentBoat.name || '' %>" placeholder="Nom du bateau" required>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Identification</div>
+        <div class="grid-3">
+          <div class="form-group">
+            <label>Immatriculation</label>
+            <input type="text" name="immatriculation" value="<%= currentBoat.immatriculation || '' %>" placeholder="Numéro d'identification">
+          </div>
+          <div class="form-group">
+            <label>Téléphone</label>
+            <input type="text" name="phone" value="<%= currentBoat.phone || '' %>" placeholder="+33...">
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" value="<%= currentBoat.email || '' %>" placeholder="email@...">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <label class="checkbox-group">
+          <input type="checkbox" name="isBateauAEchelle" <%= currentBoat.isBateauAEchelle ? 'checked' : '' %>>
+          Bateau à échelle
+        </label>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: .75rem;">
+        <a href="/bateau" class="btn btn-outline">Annuler</a>
+        <button type="submit" class="btn btn-dark" id="boatSubmitBtn"><%= currentSubmitLabel %></button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  const boatEditForm = document.getElementById('boatEditForm');
+  const boatSubmitBtn = document.getElementById('boatSubmitBtn');
+  const isEditingBoat = <%= isEditing ? 'true' : 'false' %>;
+
+  boatEditForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    window.AppToast.submitForm(boatEditForm, {
+      submitButton: boatSubmitBtn,
+      redirectUrl: '/bateau',
+      successMessage: isEditingBoat ? 'Bateau modifié avec succès.' : 'Bateau créé avec succès.',
+      errorMessage: isEditingBoat ? 'Erreur lors de la modification du bateau.' : 'Erreur lors de la création du bateau.',
+    });
+  });
+</script>

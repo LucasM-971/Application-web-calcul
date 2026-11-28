@@ -1,0 +1,431 @@
+<%
+  const userRows = (typeof utilisateurs !== 'undefined' && Array.isArray(utilisateurs)) ? utilisateurs : [];
+  const portRows = (typeof ports !== 'undefined' && Array.isArray(ports)) ? ports : [];
+  const portsOnly = typeof showPortsOnly !== 'undefined' && showPortsOnly;
+  const canEditAdminAccounts = typeof canManageInternalAdminUsers !== 'undefined'
+    ? Boolean(canManageInternalAdminUsers)
+    : Boolean(typeof user !== 'undefined' && user && user.role === 'admin');
+  const safeUserRows = userRows.map((account) => {
+    if (!account || typeof account !== 'object') return account;
+    const { password, ...safeAccount } = account;
+    return safeAccount;
+  });
+  const safePortRows = portRows.map((port) => ({
+    id: Number(port && port.id) || 0,
+    name: port && port.name ? String(port.name) : '',
+    measureCount: Number(port && port.measureCount) || 0,
+    tariffCount: Number(port && port.tariffCount) || 0,
+  }));
+%>
+
+<div class="container users-page <%= portsOnly ? 'users-page--ports-only' : '' %>">
+  <div class="header-nav">
+    <a href="/home" class="back-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 18l-6-6 6-6"/>
+      </svg>
+      Retour
+    </a>
+  </div>
+
+  <h1><%= portsOnly ? 'Gestion des ports' : 'Gestion des utilisateurs' %></h1>
+
+  <div class="toolbar users-toolbar" <%= portsOnly ? 'hidden' : '' %>>
+    <div class="search-wrapper">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input type="search" class="search-input" id="userSearch" placeholder="Rechercher un utilisateur...">
+    </div>
+
+    <select class="role-filter" id="roleFilter" aria-label="Filtrer par role">
+      <option value="">Tous les roles</option>
+      <option value="admin">Admin</option>
+      <option value="user">Utilisateur</option>
+    </select>
+
+    <button class="btn btn-dark" type="button" id="openUserModalBtn">+ Ajouter</button>
+  </div>
+
+  <div class="table-container users-table-container" <%= portsOnly ? 'hidden' : '' %>>
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Prenom</th>
+          <th>Email</th>
+          <th>Login</th>
+          <th>Role</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="usersTableBody">
+        <% safeUserRows.forEach((account, idx) => { %>
+          <% const role = account.role === 'admin' ? 'admin' : 'user'; %>
+          <% const adminAccountLocked = role === 'admin' && !canEditAdminAccounts; %>
+          <tr data-user-row data-role="<%= role %>" data-search="<%= [account.lastName, account.firstName, account.email, account.login, role].filter(Boolean).join(' ').toLowerCase() %>">
+            <td><strong><%= account.lastName || account.name || '-' %></strong></td>
+            <td><%= account.firstName || '-' %></td>
+            <td><%= account.email || '-' %></td>
+            <td><%= account.login || '-' %></td>
+            <td>
+              <span class="role-badge role-badge--<%= role %>">
+                <%= role === 'admin' ? 'Admin' : 'Utilisateur' %>
+              </span>
+            </td>
+            <td>
+              <div class="action-links action-links--right">
+                <% if (adminAccountLocked) { %>
+                  <span class="action-disabled">Protégé</span>
+                <% } else { %>
+                  <a href="#" class="link-edit" onclick="openUserModal(<%= idx %>); return false;">Modifier</a>
+                  <a href="#" class="link-delete" onclick="deleteUser(<%= Number(account.id) || 0 %>); return false;">Supprimer</a>
+                <% } %>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mobile-card-list users-card-list" <%= portsOnly ? 'hidden' : '' %>>
+    <% safeUserRows.forEach((account, idx) => { %>
+      <% const role = account.role === 'admin' ? 'admin' : 'user'; %>
+      <% const adminAccountLocked = role === 'admin' && !canEditAdminAccounts; %>
+      <div class="user-card" data-user-row data-role="<%= role %>" data-search="<%= [account.lastName, account.firstName, account.email, account.login, role].filter(Boolean).join(' ').toLowerCase() %>">
+        <div class="card-header">
+          <div>
+            <div class="card-name"><%= [account.firstName, account.lastName || account.name].filter(Boolean).join(' ') || '-' %></div>
+            <div class="card-subtitle"><%= account.login || '-' %></div>
+          </div>
+          <span class="role-badge role-badge--<%= role %>">
+            <%= role === 'admin' ? 'Admin' : 'Utilisateur' %>
+          </span>
+        </div>
+        <div class="card-info">
+          <div class="card-info-item">
+            <span class="card-label">Email</span>
+            <span class="card-value"><%= account.email || '-' %></span>
+          </div>
+        </div>
+        <div class="card-actions">
+          <% if (adminAccountLocked) { %>
+            <span class="action-disabled">Protégé</span>
+          <% } else { %>
+            <a href="#" class="link-edit" onclick="openUserModal(<%= idx %>); return false;">Modifier</a>
+            <a href="#" class="link-delete" onclick="deleteUser(<%= Number(account.id) || 0 %>); return false;">Supprimer</a>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+
+  <% if (portsOnly) { %>
+    <section class="ports-section" id="ports-section">
+      <div class="section-heading">
+      <div class="section-actions">
+        <div class="search-wrapper ports-search-wrapper">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" class="search-input" id="portSearch" placeholder="Rechercher un port...">
+        </div>
+        <button class="btn btn-dark" type="button" id="openPortModalBtn">+ Ajouter</button>
+      </div>
+    </div>
+
+    <div class="table-container ports-table-container">
+      <table class="ports-table">
+        <thead>
+          <tr>
+            <th>Port</th>
+            <th>Mesures</th>
+            <th>Tarifs</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="portsTableBody">
+          <% safePortRows.forEach((port, idx) => { %>
+            <% const portId = Number(port.id) || 0; %>
+            <% const portName = port.name || '-'; %>
+            <tr data-port-row data-search="<%= portName.toLowerCase() %>">
+              <td><strong><%= portName %></strong></td>
+              <td><%= Number(port.measureCount) || 0 %></td>
+              <td><%= Number(port.tariffCount) || 0 %></td>
+              <td>
+                <div class="action-links action-links--right">
+                  <a href="#" class="link-edit" onclick="openPortModal(<%= idx %>); return false;">Modifier</a>
+                  <a href="#" class="link-delete" data-port-delete data-id="<%= portId %>" data-name="<%= portName %>">Supprimer</a>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mobile-card-list ports-card-list">
+      <% safePortRows.forEach((port, idx) => { %>
+        <% const portId = Number(port.id) || 0; %>
+        <% const portName = port.name || '-'; %>
+        <div class="user-card port-card" data-port-row data-search="<%= portName.toLowerCase() %>">
+          <div class="card-header">
+            <div>
+              <div class="card-name"><%= portName %></div>
+              <div class="card-subtitle"><%= Number(port.measureCount) || 0 %> mesures · <%= Number(port.tariffCount) || 0 %> tarifs</div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <a href="#" class="link-edit" onclick="openPortModal(<%= idx %>); return false;">Modifier</a>
+            <a href="#" class="link-delete" data-port-delete data-id="<%= portId %>" data-name="<%= portName %>">Supprimer</a>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+    </section>
+  <% } %>
+</div>
+
+<% if (portsOnly) { %>
+  <div class="modal-overlay" id="portModal" aria-hidden="true">
+    <div class="modal-content modal-content--small">
+      <div class="modal-header">
+        <h2 id="portModalTitle">Nouveau port</h2>
+        <button class="close-btn" type="button" id="closePortModalIcon" aria-label="Fermer">x</button>
+      </div>
+
+      <form id="portForm" action="/api/ports" method="POST">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="portName">Nom du port</label>
+            <input type="text" id="portName" name="name" placeholder="Nom du port" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="closePortModalBtn">Annuler</button>
+          <button type="submit" class="btn btn-dark" id="portSubmitBtn">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<% if (!portsOnly) { %>
+  <div class="modal-overlay" id="userModal" aria-hidden="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="userModalTitle">Nouvel utilisateur</h2>
+        <button class="close-btn" type="button" id="closeUserModalIcon" aria-label="Fermer">x</button>
+      </div>
+
+      <form id="userForm" action="/api/utilisateurs-internes" method="POST">
+        <div class="modal-body">
+          <div class="form-section">
+            <div class="form-section-title">Informations personnelles</div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="userLastName">Nom</label>
+                <input type="text" id="userLastName" name="lastName" placeholder="Nom">
+              </div>
+              <div class="form-group">
+                <label for="userFirstName">Prenom</label>
+                <input type="text" id="userFirstName" name="firstName" placeholder="Prenom">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="userEmail">Email</label>
+              <input type="email" id="userEmail" name="email" placeholder="email@exemple.com">
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section-title">Connexion</div>
+            <div class="form-group">
+              <label for="userLogin">Login</label>
+              <input type="text" id="userLogin" name="login" placeholder="Identifiant" required>
+            </div>
+            <div class="form-group">
+              <label for="userPassword">Mot de passe</label>
+              <input type="text" id="userPassword" name="password" placeholder="Mot de passe" autocomplete="off">
+              <input type="hidden" id="userStoredPassword" name="storedPassword">
+            </div>
+            <div class="form-group">
+              <label for="userRole">Role</label>
+              <select id="userRole" name="role">
+                <option value="user">Utilisateur</option>
+                <% if (canEditAdminAccounts) { %>
+                  <option value="admin">Admin</option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="closeUserModalBtn">Annuler</button>
+          <button type="submit" class="btn btn-dark" id="userSubmitBtn">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  const usersData = <%- JSON.stringify(safeUserRows)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029') %>;
+  const canEditAdminAccounts = <%= canEditAdminAccounts ? 'true' : 'false' %>;
+  const portsData = <%- JSON.stringify(safePortRows)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029') %>;
+
+  const userModal = document.getElementById('userModal');
+  const userForm = document.getElementById('userForm');
+  const portModal = document.getElementById('portModal');
+  const portForm = document.getElementById('portForm');
+  const userSearch = document.getElementById('userSearch');
+  const portSearch = document.getElementById('portSearch');
+  const roleFilter = document.getElementById('roleFilter');
+  const userModalTitle = document.getElementById('userModalTitle');
+  const portModalTitle = document.getElementById('portModalTitle');
+  const userPassword = document.getElementById('userPassword');
+  const userStoredPassword = document.getElementById('userStoredPassword');
+  const userSubmitBtn = document.getElementById('userSubmitBtn');
+  const portSubmitBtn = document.getElementById('portSubmitBtn');
+
+  function closeUserModal() {
+    if (!userModal) return;
+    userModal.classList.remove('active');
+    userModal.setAttribute('aria-hidden', 'true');
+  }
+
+  function openUserModal(index) {
+    if (!userModal || !userForm) return;
+    const account = typeof index === 'number' ? usersData[index] : null;
+    if (account?.role === 'admin' && !canEditAdminAccounts) return;
+    userForm.reset();
+    userForm.action = account?.id ? `/api/utilisateurs-internes/${account.id}` : '/api/utilisateurs-internes';
+    userForm.setAttribute('method', 'POST');
+    userModalTitle.textContent = account ? "Modifier l'utilisateur" : 'Nouvel utilisateur';
+    document.getElementById('userLastName').value = account?.lastName || account?.name || '';
+    document.getElementById('userFirstName').value = account?.firstName || '';
+    document.getElementById('userEmail').value = account?.email || '';
+    document.getElementById('userLogin').value = account?.login || '';
+    if (userPassword) {
+      userPassword.value = account?.storedPassword || '';
+      userPassword.required = !account;
+    }
+    if (userStoredPassword) userStoredPassword.value = account?.storedPassword || '';
+    document.getElementById('userRole').value = account?.role === 'admin' && canEditAdminAccounts ? 'admin' : 'user';
+    userModal.classList.add('active');
+    userModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closePortModal() {
+    if (!portModal) return;
+    portModal.classList.remove('active');
+    portModal.setAttribute('aria-hidden', 'true');
+  }
+
+  function openPortModal(index) {
+    if (!portModal || !portForm) return;
+    const port = typeof index === 'number' ? portsData[index] : null;
+    portForm.reset();
+    portForm.action = port?.id ? `/api/ports/${port.id}` : '/api/ports';
+    portModalTitle.textContent = port ? 'Modifier le port' : 'Nouveau port';
+    document.getElementById('portName').value = port?.name || '';
+    portModal.classList.add('active');
+    portModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function deleteUser(id) {
+    if (!id || !confirm('Supprimer cet utilisateur ?')) {
+      return;
+    }
+
+    window.AppToast.deleteAndReload(`/api/utilisateurs-internes/${id}`, {
+      successMessage: 'Utilisateur supprimé avec succès.',
+      errorMessage: "Erreur lors de la suppression de l'utilisateur.",
+    });
+  }
+
+  function deletePort(id, name) {
+    const label = name ? ` "${name}"` : '';
+    if (!id || !confirm(`Supprimer le port${label} ?`)) {
+      return;
+    }
+
+    window.AppToast.deleteAndReload(`/api/ports/${id}`, {
+      successMessage: 'Port supprimé avec succès.',
+      errorMessage: 'Erreur lors de la suppression du port.',
+    });
+  }
+
+  function filterUsers() {
+    const query = userSearch.value.trim().toLowerCase();
+    const role = roleFilter.value;
+    document.querySelectorAll('[data-user-row]').forEach((row) => {
+      const matchesText = row.dataset.search.includes(query);
+      const matchesRole = !role || row.dataset.role === role;
+      row.style.display = matchesText && matchesRole ? '' : 'none';
+    });
+  }
+
+  function filterPorts() {
+    if (!portSearch) return;
+    const query = portSearch.value.trim().toLowerCase();
+    document.querySelectorAll('[data-port-row]').forEach((row) => {
+      row.style.display = row.dataset.search.includes(query) ? '' : 'none';
+    });
+  }
+
+  document.getElementById('openUserModalBtn')?.addEventListener('click', () => openUserModal());
+  document.getElementById('openPortModalBtn')?.addEventListener('click', () => openPortModal());
+  document.getElementById('closeUserModalBtn')?.addEventListener('click', closeUserModal);
+  document.getElementById('closeUserModalIcon')?.addEventListener('click', closeUserModal);
+  document.getElementById('closePortModalBtn')?.addEventListener('click', closePortModal);
+  document.getElementById('closePortModalIcon')?.addEventListener('click', closePortModal);
+  userSearch.addEventListener('input', filterUsers);
+  portSearch?.addEventListener('input', filterPorts);
+  roleFilter.addEventListener('change', filterUsers);
+  document.querySelectorAll('[data-port-delete]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      deletePort(Number(link.dataset.id), link.dataset.name || '');
+    });
+  });
+  userModal?.addEventListener('click', (event) => {
+    if (event.target === userModal) closeUserModal();
+  });
+  portModal?.addEventListener('click', (event) => {
+    if (event.target === portModal) closePortModal();
+  });
+  userForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const isEditing = userForm.action.includes('/api/utilisateurs-internes/');
+    window.AppToast.submitForm(userForm, {
+      submitButton: userSubmitBtn,
+      successMessage: isEditing ? 'Utilisateur modifié avec succès.' : 'Utilisateur créé avec succès.',
+      errorMessage: isEditing ? "Erreur lors de la modification de l'utilisateur." : "Erreur lors de la création de l'utilisateur.",
+    });
+  });
+  portForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const isEditing = portForm.action.includes('/api/ports/');
+    window.AppToast.submitForm(portForm, {
+      submitButton: portSubmitBtn,
+      successMessage: isEditing ? 'Port modifié avec succès.' : 'Port créé avec succès.',
+      errorMessage: isEditing ? 'Erreur lors de la modification du port.' : 'Erreur lors de la création du port.',
+    });
+  });
+</script>

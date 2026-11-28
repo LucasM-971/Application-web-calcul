@@ -1,0 +1,11 @@
+.DS_Store
+/.env
+/.env.local
+/.env.*.local
+outputs/
+node_modules/
+node_modules
+npm-debug.log*
+
+data/sessions.json
+data/sessions.json.*.tmp

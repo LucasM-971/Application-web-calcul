@@ -1,0 +1,579 @@
+<%
+  const boatRows = (typeof bateaux !== 'undefined' && Array.isArray(bateaux)) ? bateaux : [];
+  const currentToday = (typeof today !== 'undefined' && today) ? today : new Date().toISOString().slice(0, 10);
+  const initialEditId = (typeof editId !== 'undefined' && editId) ? String(editId) : '';
+  const shouldOpenCreate = Boolean(typeof openCreateBoatModal !== 'undefined' && openCreateBoatModal);
+  const boatsJson = JSON.stringify(boatRows)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+  const boatPageConfigJson = JSON.stringify({
+    initialEditId,
+    shouldOpenCreate,
+    todayValue: currentToday,
+  })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+%>
+<div class="container">
+  <div class="header-nav">
+    <a href="/home" class="back-link" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg>
+      Retour
+    </a>
+  </div>
+  <h1>Gestion des bateaux</h1>
+
+  <div class="toolbar">
+    <div class="search-wrapper">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="search-input" id="boatSearchInput" placeholder="Rechercher un bateau...">
+    </div>
+    <div class="toolbar-actions">
+      <a href="/recueil-jauge" class="btn btn-outline">Recueil jauge</a>
+      <button class="btn btn-dark" id="openModalBtn">+ Ajouter un bateau</button>
+    </div>
+  </div>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Immatriculation</th>
+          <th>Téléphone</th>
+          <th>Email</th>
+          <th>Bateau 8 échelle</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="boatTableBody">
+        <% if (boatRows.length === 0) { %>
+          <tr>
+            <td colspan="6" class="empty-state">Aucun bateau enregistré.</td>
+          </tr>
+        <% } %>
+        <% boatRows.forEach((boat, idx) => { %>
+          <%
+            const boatId = boat && (boat.id ?? idx);
+            const boatName = boat && boat.name ? String(boat.name) : '';
+          %>
+          <tr data-boat-row data-search="<%= `${boatName} ${boat.immatriculation || ''} ${boat.phone || ''} ${boat.email || ''}`.toLowerCase() %>">
+            <td><strong><%= boatName || '-' %></strong></td>
+            <td><%= boat.immatriculation || '-' %></td>
+            <td><%= boat.phone || '-' %></td>
+            <td><%= boat.email || '-' %></td>
+            <td><%= boat.isBateauAEchelle ? 'Oui' : 'Non' %></td>
+            <td>
+              <div class="action-links">
+                <a href="/bateau?edit=<%= boatId %>" class="link-edit" data-action="edit" data-id="<%= boatId %>">Modifier</a>
+                <a href="#" class="link-delete" data-action="delete" data-id="<%= boatId %>">Supprimer</a>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mobile-card-list" id="boatMobileList">
+    <% if (boatRows.length === 0) { %>
+      <div class="empty-state empty-state-card">Aucun bateau enregistré.</div>
+    <% } %>
+    <% boatRows.forEach((boat, idx) => { %>
+      <%
+        const boatId = boat && (boat.id ?? idx);
+        const boatName = boat && boat.name ? String(boat.name) : '';
+      %>
+      <div class="boat-card" data-boat-row data-search="<%= `${boatName} ${boat.immatriculation || ''} ${boat.phone || ''} ${boat.email || ''}`.toLowerCase() %>">
+        <div class="card-header">
+          <div class="card-name"><%= boatName || '-' %></div>
+        </div>
+        <div class="card-info">
+          <div class="card-info-item">
+            <span class="card-label">Immatriculation</span>
+            <span class="card-value"><%= boat.immatriculation || '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Téléphone</span>
+            <span class="card-value"><%= boat.phone || '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Email</span>
+            <span class="card-value"><%= boat.email || '-' %></span>
+          </div>
+          <div class="card-info-item">
+            <span class="card-label">Bateau 8 échelle</span>
+            <span class="card-value"><%= boat.isBateauAEchelle ? 'Oui' : 'Non' %></span>
+          </div>
+        </div>
+        <div class="card-actions">
+          <a href="/bateau?edit=<%= boatId %>" class="link-edit" data-action="edit" data-id="<%= boatId %>">Modifier</a>
+          <a href="#" class="link-delete" data-action="delete" data-id="<%= boatId %>">Supprimer</a>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<div class="modal-overlay" id="boatModal">
+  <div class="modal-content modal-content-wide">
+    <div class="modal-header">
+      <h2 id="boatModalTitle">Nouveau bateau</h2>
+      <button class="close-btn" type="button" id="closeModalIcon" aria-label="Fermer">x</button>
+    </div>
+
+    <div class="modal-body">
+      <form id="boatForm" action="/bateau" method="POST">
+        <input type="hidden" id="boatIdField" value="">
+
+        <div class="form-section">
+          <div class="form-section-title">Informations générales</div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="boatName">Nom du bateau <span class="required">*</span></label>
+              <input type="text" id="boatName" name="name" placeholder="Nom du bateau" required>
+            </div>
+            <div class="form-group">
+              <label for="boatIdentification">Immatriculation</label>
+              <input type="text" id="boatIdentification" name="immatriculation" placeholder="Numéro d'identification">
+            </div>
+            <div class="form-group checkbox-form-group">
+              <label class="checkbox-group">
+                <input type="checkbox" name="isBateauAEchelle">
+                Bateau 8 échelle
+              </label>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="boatPhone">Téléphone</label>
+              <input type="text" id="boatPhone" name="phone" placeholder="+33...">
+            </div>
+            <div class="form-group">
+              <label for="boatEmail">Email</label>
+              <input type="email" id="boatEmail" name="email" placeholder="email@...">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Mesures <span class="required">*</span></div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="boatEnfoncementVide">Enfoncement à vide (cm) <span class="required">*</span></label>
+              <input type="number" id="boatEnfoncementVide" name="enfoncement_vide" placeholder="0" step="0.01" required>
+            </div>
+            <div class="form-group">
+              <label for="boatEnfoncementMax">Enfoncement maximum (cm) <span class="required">*</span></label>
+              <input type="number" id="boatEnfoncementMax" name="enfoncement_max" placeholder="0" step="0.01" required>
+            </div>
+            <div class="form-group">
+              <label for="boatHauteurPlatBord">Hauteur plat bord (cm)</label>
+              <input type="number" id="boatHauteurPlatBord" name="hauteur_plat_bord" placeholder="0" step="0.01">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Dimensions</div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="boatLongueur">Longueur (m)</label>
+              <input type="number" id="boatLongueur" name="longueur" placeholder="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label for="boatLargeur">Largeur (m)</label>
+              <input type="number" id="boatLargeur" name="largeur" placeholder="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label for="boatPoidsTotal">Poids total (tonnes)</label>
+              <input type="text" inputmode="decimal" id="boatPoidsTotal" name="poids_total" placeholder="0">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Saisie précédente</div>
+          <div class="inner-table-wrapper">
+            <table class="boat-detail-table previous-entry-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Enfoncement vide (cm)</th>
+                  <th>Enfoncement à charge (cm)</th>
+                  <th>Poids à vide (t)</th>
+                  <th>Poids à charge (t)</th>
+                  <th>Tonnage net (t)</th>
+                  <th>PDF</th>
+                </tr>
+              </thead>
+              <tbody id="previousEntriesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Correspondance enfoncement / poids</div>
+          <div class="correspondence-editor">
+            <div class="correspondence-grid">
+              <div class="form-group">
+                <label for="correspondenceEnfoncement">Enfoncement (cm)</label>
+                <input type="number" id="correspondenceEnfoncement" placeholder="0" step="0.01">
+              </div>
+              <div class="form-group">
+                <label for="correspondencePoids">Poids (tonnes)</label>
+                <input type="text" inputmode="decimal" id="correspondencePoids" placeholder="0">
+              </div>
+              <div class="form-group">
+                <label for="correspondenceDate">Date de mesure (optionnel)</label>
+                <input type="date" id="correspondenceDate" value="<%= currentToday %>">
+              </div>
+              <div class="form-group">
+                <label for="correspondenceRemarque">Remarque (optionnel)</label>
+                <input type="text" id="correspondenceRemarque" placeholder="Remarque">
+              </div>
+            </div>
+            <button type="button" class="btn btn-dark btn-add-correspondence" id="addCorrespondenceBtn">Ajouter correspondance</button>
+          </div>
+
+          <div class="inner-table-wrapper correspondence-table-wrapper">
+            <table class="boat-detail-table">
+              <thead>
+                <tr>
+                  <th>Enfoncement (cm)</th>
+                  <th>Poids (tonnes)</th>
+                  <th>Date de mesure</th>
+                  <th>Remarque</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="correspondenceRowsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="closeModalBtn">Annuler</button>
+      <button type="submit" form="boatForm" class="btn btn-dark" id="modalSubmitBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="boats-data"><%- boatsJson %></script>
+<script type="application/json" id="boat-page-config"><%- boatPageConfigJson %></script>
+
+<script>
+  const boatsData = JSON.parse(document.getElementById('boats-data').textContent || '[]');
+  const boatPageConfig = JSON.parse(document.getElementById('boat-page-config').textContent || '{}');
+  const boatsById = boatsData.reduce((data, boat, index) => {
+    const key = String(boat.id != null ? boat.id : index);
+    data[key] = boat;
+    return data;
+  }, {});
+
+  const modal = document.getElementById('boatModal');
+  const openModalBtn = document.getElementById('openModalBtn');
+  const boatForm = document.getElementById('boatForm');
+  const boatIdField = document.getElementById('boatIdField');
+  const modalTitle = document.getElementById('boatModalTitle');
+  const modalSubmitBtn = document.getElementById('modalSubmitBtn');
+  const previousEntriesBody = document.getElementById('previousEntriesBody');
+  const correspondenceRowsBody = document.getElementById('correspondenceRowsBody');
+  const correspondenceDate = document.getElementById('correspondenceDate');
+  const initialEditId = boatPageConfig.initialEditId || '';
+  const shouldOpenCreate = Boolean(boatPageConfig.shouldOpenCreate);
+  const todayValue = boatPageConfig.todayValue || '';
+
+  function field(name) {
+    return boatForm.elements[name];
+  }
+
+  function setField(name, value) {
+    const input = field(name);
+    if (!input) return;
+    input.value = input.inputMode === 'decimal' ? formatDecimalInput(value) : value ?? '';
+  }
+
+  function openBoatModal(boat = null) {
+    boatForm.reset();
+    resetPreviousEntries();
+    resetCorrespondences();
+    correspondenceDate.value = todayValue;
+
+    if (boat) {
+      boatIdField.value = boat.id || '';
+      boatForm.action = '/bateau/' + encodeURIComponent(boat.id);
+      modalTitle.textContent = 'Modifier le bateau';
+      modalSubmitBtn.textContent = 'Enregistrer';
+      setField('name', boat.name);
+      setField('immatriculation', boat.immatriculation);
+      setField('phone', boat.phone);
+      setField('email', boat.email);
+      setField('enfoncement_vide', boat.enfoncementVide);
+      setField('enfoncement_max', boat.enfoncementMax);
+      setField('hauteur_plat_bord', boat.hauteurPlatBord);
+      setField('longueur', boat.longueur);
+      setField('largeur', boat.largeur);
+      setField('poids_total', boat.poidsTotal);
+      field('isBateauAEchelle').checked = Boolean(boat.isBateauAEchelle);
+      renderPreviousEntries(boat.previousEntries || []);
+      (boat.correspondences || []).forEach((correspondence) => appendCorrespondenceRow(correspondence));
+    } else {
+      boatIdField.value = '';
+      boatForm.action = '/bateau';
+      modalTitle.textContent = 'Nouveau bateau';
+      modalSubmitBtn.textContent = 'Enregistrer';
+      renderPreviousEntries([]);
+    }
+
+    updateCorrespondenceEmptyState();
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+    field('name').focus();
+  }
+
+  function closeBoatModal() {
+    modal.classList.remove('active');
+    document.body.style.overflow = 'auto';
+  }
+
+  function resetPreviousEntries() {
+    previousEntriesBody.innerHTML = '';
+  }
+
+  function resetCorrespondences() {
+    correspondenceRowsBody.innerHTML = '';
+    document.getElementById('correspondenceEnfoncement').value = '';
+    document.getElementById('correspondencePoids').value = '';
+    document.getElementById('correspondenceRemarque').value = '';
+  }
+
+  function formatDecimal(value, digits = 2) {
+    const number = numberFromDecimal(value);
+    return Number.isFinite(number) ? number.toFixed(digits).replace('.', ',') : '-';
+  }
+
+  function formatWeightDecimal(value, digits = 3) {
+    if (value === undefined || value === null || value === '') return '-';
+    const raw = String(value).trim().replace(/\s/g, '').replace(',', '.');
+    const match = raw.match(/(-?)(\d+)(?:\.(\d+))?/);
+    if (!match) return '-';
+    const decimalText = (match[3] || '').padEnd(digits, '0').slice(0, digits);
+    return `${match[1]}${match[2]},${decimalText}`;
+  }
+
+  function formatDecimalInput(value) {
+    if (value === undefined || value === null || value === '') return '';
+    const number = numberFromDecimal(value);
+    return Number.isFinite(number) ? String(number).replace('.', ',') : value;
+  }
+
+  function numberFromDecimal(value) {
+    return Number(String(value ?? '').trim().replace(/\s/g, '').replace(',', '.'));
+  }
+
+  function formatDate(value) {
+    const raw = String(value || '');
+    if (!raw) return '-';
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      const [year, month, day] = raw.slice(0, 10).split('-');
+      return `${day}/${month}/${year}`;
+    }
+    return raw;
+  }
+
+  function appendTextCell(row, text, className = '') {
+    const cell = document.createElement('td');
+    cell.textContent = text;
+    if (className) cell.className = className;
+    row.appendChild(cell);
+    return cell;
+  }
+
+  function appendMeasurePdfLinkCell(row, entry) {
+    const cell = document.createElement('td');
+    cell.className = 'previous-entry-action';
+    const measureId = Number.parseInt(entry?.measureId, 10);
+    const pdfHref = String(entry?.pdfHref || '').trim();
+
+    if (!pdfHref && (!Number.isInteger(measureId) || measureId <= 0)) {
+      cell.textContent = '-';
+      row.appendChild(cell);
+      return cell;
+    }
+
+    const link = document.createElement('a');
+    link.className = 'previous-entry-link previous-entry-link-pdf';
+    link.href = pdfHref || `/mesures/${encodeURIComponent(measureId)}/pdf?previous=1`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = 'PDF';
+    link.setAttribute('aria-label', `PDF de la mesure du ${entry.date || 'bateau'}`);
+    cell.appendChild(link);
+    row.appendChild(cell);
+    return cell;
+  }
+
+  function renderPreviousEntries(entries) {
+    resetPreviousEntries();
+
+    if (!entries.length) {
+      const row = document.createElement('tr');
+      appendTextCell(row, 'Aucune saisie précédente', 'empty-state');
+      row.firstChild.colSpan = 7;
+      previousEntriesBody.appendChild(row);
+      return;
+    }
+
+    entries.forEach((entry) => {
+      const row = document.createElement('tr');
+      appendTextCell(row, entry.date || '-');
+      appendTextCell(row, formatDecimal(entry.enfoncementVide));
+      appendTextCell(row, formatDecimal(entry.enfoncementCharge));
+      appendTextCell(row, entry.poidsVide == null ? '-' : formatWeightDecimal(entry.poidsVide));
+      appendTextCell(row, entry.poidsCharge == null ? '-' : formatWeightDecimal(entry.poidsCharge));
+      appendTextCell(row, entry.tonnageNet == null ? '-' : formatWeightDecimal(entry.tonnageNet));
+      appendMeasurePdfLinkCell(row, entry);
+      previousEntriesBody.appendChild(row);
+    });
+  }
+
+  function addHiddenInput(container, name, value) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value ?? '';
+    container.appendChild(input);
+  }
+
+  function correspondenceValuesFromInputs() {
+    return {
+      enfoncement: document.getElementById('correspondenceEnfoncement').value,
+      poids: document.getElementById('correspondencePoids').value,
+      dateMesure: correspondenceDate.value,
+      remarque: document.getElementById('correspondenceRemarque').value.trim(),
+    };
+  }
+
+  function appendCorrespondenceRow(values) {
+    const hasUsefulValue = values.enfoncement !== '' && values.enfoncement != null
+      || values.poids !== '' && values.poids != null
+      || values.remarque;
+
+    if (!hasUsefulValue) return;
+
+    correspondenceRowsBody.querySelector('[data-empty-row]')?.remove();
+
+    const row = document.createElement('tr');
+    appendTextCell(row, values.enfoncement === '' || values.enfoncement == null ? '-' : formatDecimal(values.enfoncement));
+    appendTextCell(row, values.poids === '' || values.poids == null ? '-' : formatWeightDecimal(values.poids));
+    appendTextCell(row, formatDate(values.dateMesure));
+    appendTextCell(row, values.remarque || '-');
+
+    const actionCell = document.createElement('td');
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'link-delete correspondence-remove';
+    removeButton.textContent = 'Supprimer';
+    removeButton.addEventListener('click', () => {
+      row.remove();
+      updateCorrespondenceEmptyState();
+    });
+    actionCell.appendChild(removeButton);
+    row.appendChild(actionCell);
+
+    addHiddenInput(row, 'correspondance_enfoncement', values.enfoncement);
+    addHiddenInput(row, 'correspondance_poids', values.poids);
+    addHiddenInput(row, 'correspondance_date', values.dateMesure || '');
+    addHiddenInput(row, 'correspondance_remarque', values.remarque || '');
+    correspondenceRowsBody.appendChild(row);
+  }
+
+  function updateCorrespondenceEmptyState() {
+    const hasRows = [...correspondenceRowsBody.children].some((row) => !row.hasAttribute('data-empty-row'));
+
+    if (hasRows) return;
+
+    correspondenceRowsBody.innerHTML = '';
+    const row = document.createElement('tr');
+    row.setAttribute('data-empty-row', 'true');
+    appendTextCell(row, 'Aucune correspondance ajoutée', 'empty-state');
+    row.firstChild.colSpan = 5;
+    correspondenceRowsBody.appendChild(row);
+  }
+
+  document.getElementById('addCorrespondenceBtn').addEventListener('click', () => {
+    appendCorrespondenceRow(correspondenceValuesFromInputs());
+    updateCorrespondenceEmptyState();
+    document.getElementById('correspondenceEnfoncement').value = '';
+    document.getElementById('correspondencePoids').value = '';
+    document.getElementById('correspondenceRemarque').value = '';
+    correspondenceDate.value = todayValue;
+  });
+
+  openModalBtn.addEventListener('click', () => openBoatModal());
+  document.getElementById('closeModalBtn').addEventListener('click', closeBoatModal);
+  document.getElementById('closeModalIcon').addEventListener('click', closeBoatModal);
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) closeBoatModal();
+  });
+
+  document.querySelectorAll('[data-action][data-id]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const id = link.dataset.id;
+
+      if (link.dataset.action === 'edit') {
+        openBoatModal(boatsById[id]);
+        return;
+      }
+
+      if (link.dataset.action === 'delete') {
+        supprimerBateau(id);
+      }
+    });
+  });
+
+  function supprimerBateau(id) {
+    if (!confirm('Supprimer ce bateau ?')) return;
+
+    window.AppToast.deleteAndReload('/bateau/' + id, {
+      successMessage: 'Bateau supprimé avec succès.',
+      errorMessage: 'Erreur lors de la suppression du bateau.',
+    });
+  }
+
+  boatForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const isEditing = Boolean(boatIdField.value);
+    window.AppToast.submitForm(boatForm, {
+      submitButton: modalSubmitBtn,
+      successMessage: isEditing ? 'Bateau modifié avec succès.' : 'Bateau créé avec succès.',
+      errorMessage: isEditing ? 'Erreur lors de la modification du bateau.' : 'Erreur lors de la création du bateau.',
+    });
+  });
+
+  document.getElementById('boatSearchInput').addEventListener('input', (event) => {
+    const query = event.target.value.trim().toLowerCase();
+    document.querySelectorAll('[data-boat-row]').forEach((row) => {
+      row.style.display = row.dataset.search.includes(query) ? '' : 'none';
+    });
+  });
+
+  if (initialEditId && boatsById[initialEditId]) {
+    openBoatModal(boatsById[initialEditId]);
+  } else if (shouldOpenCreate) {
+    openBoatModal();
+  } else {
+    renderPreviousEntries([]);
+    updateCorrespondenceEmptyState();
+  }
+</script>

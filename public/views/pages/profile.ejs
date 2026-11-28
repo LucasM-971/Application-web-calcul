@@ -1,0 +1,151 @@
+<%
+  const profileUser = typeof profile !== 'undefined' && profile
+    ? profile
+    : (typeof user !== 'undefined' && user ? user : {});
+  const signatureImage = profileUser.signatureImage || '';
+  const displayName = profileUser.name || '';
+  const nameParts = displayName.split(' ').filter(Boolean);
+  const lastName = profileUser.lastName || nameParts[0] || '';
+  const firstName = profileUser.firstName || nameParts.slice(1).join(' ') || '';
+%>
+<main class="container">
+  <div class="header-nav">
+    <a href="/home" class="back-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      Retour
+    </a>
+  </div>
+  <h1 class="screen-title">Mon profil</h1>
+
+  <form class="form-card" id="profileForm" action="/profil" method="POST">
+    <input type="hidden" name="photoProfileUnchanged" value="1" />
+    <input type="hidden" name="signatureUnchanged" id="profile-signature-unchanged" value="1" />
+    <input type="hidden" name="signatureData" id="profile-signature-data" value="" />
+    <section class="form-section">
+      <h2 class="section-title">Informations personnelles</h2>
+
+      <div class="field-group">
+        <label class="field-label" for="profile-lastname">Nom</label>
+        <input class="app-input" id="profile-lastname" name="lastname" value="<%= lastName %>" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="profile-firstname">Prénom</label>
+        <input class="app-input" id="profile-firstname" name="firstname" value="<%= firstName %>" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="profile-email">Email</label>
+        <input class="app-input" id="profile-email" name="email" type="email" value="<%= profileUser.email || '' %>" />
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h2 class="section-title">Connexion</h2>
+
+      <div class="field-group">
+        <label class="field-label" for="profile-login">Login</label>
+        <input class="app-input" id="profile-login" name="login" value="<%= profileUser.login || '' %>" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="profile-password">Nouveau mot de passe</label>
+        <input class="app-input" id="profile-password" name="password" type="password" placeholder="Laissez vide pour ne pas modifier" />
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h2 class="section-title">Signature</h2>
+      <div class="signature-preview" id="profile-signature-preview"<%= signatureImage ? '' : ' hidden' %>>
+        <img id="profile-signature-image" src="<%= signatureImage %>" alt="Signature actuelle" />
+        <button class="btn-link" type="button" id="profile-signature-remove">Supprimer la signature</button>
+      </div>
+      <label class="upload-zone" for="profile-signature">
+        <input id="profile-signature" type="file" accept="image/*" />
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+          <circle cx="8.5" cy="8.5" r="1.5" />
+          <polyline points="21 15 16 10 5 21" />
+        </svg>
+        <span id="profile-signature-label"><%= signatureImage ? 'Cliquez pour remplacer la signature' : 'Cliquez pour importer une signature' %></span>
+      </label>
+    </section>
+
+    <div class="form-footer">
+      <button class="btn-primary" type="submit" id="profileSubmitBtn">Enregistrer les modifications</button>
+    </div>
+  </form>
+</main>
+
+<script>
+  (function () {
+    const SIGNATURE_MAX_SIZE = 1000;
+    const form = document.getElementById('profileForm');
+    const fileInput = document.getElementById('profile-signature');
+    const dataInput = document.getElementById('profile-signature-data');
+    const unchangedInput = document.getElementById('profile-signature-unchanged');
+    const preview = document.getElementById('profile-signature-preview');
+    const previewImage = document.getElementById('profile-signature-image');
+    const label = document.getElementById('profile-signature-label');
+    const removeButton = document.getElementById('profile-signature-remove');
+
+    function readSignature(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Impossible de lire l'image."));
+        reader.onload = () => {
+          const image = new Image();
+          image.onerror = () => reject(new Error("Ce fichier n'est pas une image valide."));
+          image.onload = () => {
+            const scale = Math.min(1, SIGNATURE_MAX_SIZE / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(image.width * scale);
+            canvas.height = Math.round(image.height * scale);
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/png'));
+          };
+          image.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function showSignature(dataUrl) {
+      previewImage.src = dataUrl || '';
+      preview.hidden = !dataUrl;
+      label.textContent = dataUrl ? 'Cliquez pour remplacer la signature' : 'Cliquez pour importer une signature';
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      try {
+        const dataUrl = await readSignature(file);
+        dataInput.value = dataUrl;
+        unchangedInput.value = '0';
+        showSignature(dataUrl);
+      } catch (error) {
+        window.AppToast.show(error.message, 'error');
+      } finally {
+        fileInput.value = '';
+      }
+    });
+
+    removeButton.addEventListener('click', () => {
+      dataInput.value = '';
+      unchangedInput.value = '0';
+      showSignature('');
+    });
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      window.AppToast.submitForm(form, {
+        submitButton: document.getElementById('profileSubmitBtn'),
+        redirectUrl: '/profil',
+        successMessage: 'Profil enregistré avec succès.',
+        errorMessage: "Erreur lors de l'enregistrement du profil.",
+      });
+    });
+  })();
+</script>

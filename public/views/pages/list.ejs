@@ -1,0 +1,1953 @@
+<%
+  const measureRows = typeof mesures !== 'undefined' && Array.isArray(mesures) ? mesures : [];
+  const adminList = typeof isAdminList !== 'undefined' && isAdminList;
+  const canUseMeasureActions = typeof canManageMeasureActions !== 'undefined' && canManageMeasureActions;
+  const canDownloadMeasureSlip = typeof canViewMeasureSlip !== 'undefined' ? canViewMeasureSlip : true;
+  const showSlipDownloadActions = canDownloadMeasureSlip && !canUseMeasureActions;
+  const hasTrailingActionColumn = canUseMeasureActions || showSlipDownloadActions;
+  const showBackLink = typeof canShowListBackLink !== 'undefined' ? canShowListBackLink : adminList;
+  const currentUser = typeof user !== 'undefined' ? user : null;
+  const canFilterByAuthor = adminList && currentUser && currentUser.role === 'admin';
+  const canViewRecap = true;
+  const canUseRecapExports = true;
+
+  function pick(row, keys, fallback = '') {
+    for (const key of keys) {
+      const value = row && row[key];
+      if (value !== undefined && value !== null && value !== '') {
+        return value;
+      }
+    }
+    return fallback;
+  }
+
+  function formatDate(value) {
+    if (!value) return '-';
+    const isoDate = isoDateOnly(value);
+    if (isoDate) {
+      const [year, month, day] = isoDate.split('-');
+      return `${day}/${month}/${year}`;
+    }
+
+    if (value instanceof Date) return value.toLocaleDateString('fr-FR');
+
+    const raw = String(value);
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime()) && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      return parsed.toLocaleDateString('fr-FR');
+    }
+
+    return raw;
+  }
+
+  function isoDateOnly(value) {
+    if (!value) return '';
+    if (value instanceof Date) {
+      const year = value.getFullYear();
+      const month = String(value.getMonth() + 1).padStart(2, '0');
+      const day = String(value.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    const raw = String(value).trim();
+    const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+    const frenchMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (frenchMatch) return `${frenchMatch[3]}-${frenchMatch[2]}-${frenchMatch[1]}`;
+
+    return '';
+  }
+
+  function toNumber(value) {
+    if (typeof value === 'number') return value;
+    const normalized = String(value || '').replace(/\s/g, '').replace(',', '.');
+    const match = normalized.match(/-?\d+(\.\d+)?/);
+    return match ? Number(match[0]) : 0;
+  }
+
+  function formatDecimalWithoutRounding(value, decimals = 3) {
+    const raw = String(value ?? '').trim().replace(/\s/g, '').replace(',', '.');
+    if (!raw) return '';
+    const match = raw.match(/(-?)(\d+)(?:\.(\d+))?/);
+    if (!match) return String(value ?? '');
+    const decimalText = (match[3] || '').padEnd(decimals, '0').slice(0, decimals);
+    return `${match[1]}${match[2]},${decimalText}`;
+  }
+
+  function formatWeight(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return '-';
+    return `${formatDecimalWithoutRounding(value, 3)} tonnes`;
+  }
+
+  function formatMoney(value) {
+    if (value === undefined || value === null || value === '') return '-';
+    const raw = String(value);
+    if (raw.includes('€')) return raw;
+    return `${toNumber(raw).toFixed(2)} €`;
+  }
+
+  function formatTariff(value) {
+    if (value === undefined || value === null || value === '') return '-';
+    return toNumber(value) === 0 ? 'Journalier' : formatMoney(value);
+  }
+
+  function hasTariffValue(value) {
+    return value !== undefined && value !== null && String(value).trim() !== '';
+  }
+
+  function splitValues(value) {
+    if (Array.isArray(value)) return value.filter(Boolean).map(String);
+    if (!value) return [];
+    return String(value)
+      .split(/[,;\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function sortTextValues(values) {
+    return [...values].sort((left, right) => String(left || '').localeCompare(String(right || ''), 'fr-FR', {
+      numeric: true,
+      sensitivity: 'base',
+    }));
+  }
+
+  const rows = measureRows.map((row) => {
+    const rawDate = pick(row, ['date', 'date_mesure', 'created_at'], '');
+    const validated = Boolean(Number(pick(row, ['validee', 'validated'], 0)));
+    const status = validated ? 'Validée' : 'À valider';
+    const marchandises = splitValues(pick(row, ['marchandises', 'marchandise', 'produit', 'materiau']));
+    const tonnage = pick(row, ['tonnage', 'tonnage_resultant', 'poidsMarchandises', 'poids_annonce', 'poids_total', 'quantite'], '');
+    const dateIso = isoDateOnly(rawDate);
+    const clientEmails = Array.isArray(row.clientEmails) ? row.clientEmails : splitValues(row.clientEmails);
+    const affreteurEmails = Array.isArray(row.affreteurEmails) ? row.affreteurEmails : splitValues(row.affreteurEmails);
+    const emailHistory = Array.isArray(row.emailHistory) ? row.emailHistory : [];
+
+    return {
+      id: pick(row, ['id', '_id'], ''),
+      date: formatDate(rawDate),
+      dateIso,
+      auteur: pick(row, ['auteur', 'author', 'utilisateur', 'user_name'], '-'),
+      client: pick(row, ['client', 'client_name', 'nom_client'], '-'),
+      affreteur: pick(row, ['affreteur', 'affreteur_name', 'nom_affreteur'], '-'),
+      bateau: pick(row, ['bateau', 'boat', 'boat_name', 'nom_bateau'], '-'),
+      portDepart: pick(row, ['portDepart', 'port_depart', 'depart'], '-'),
+      portArrivee: pick(row, ['portArrivee', 'port_arrivee', 'arrivee'], '-'),
+      portFacture: pick(row, ['portFacture', 'port_facture'], '-'),
+      marchandises,
+      tonnage,
+      tonnageNumber: toNumber(tonnage),
+      tarif: pick(row, ['tarif', 'prix', 'montant'], ''),
+      tarifNumber: toNumber(pick(row, ['tarif', 'prix', 'montant'], '')),
+      clientEmails,
+      affreteurEmails,
+      emailHistory,
+      emailEnvoye: Boolean(Number(pick(row, ['emailEnvoye', 'email_envoye', 'envoye', 'sent'], 0))),
+      status,
+      validee: validated,
+      badgeClass: validated ? 'badge-arrivee' : 'badge-depart',
+    };
+  });
+
+  function portFactureLabel(value) {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (normalized === 'depart' || normalized === 'départ') return 'Départ';
+    if (normalized === 'arrive' || normalized === 'arrivée' || normalized === 'arrivee') return 'Arrivée';
+    return value && value !== '-' ? value : '-';
+  }
+
+  function portFactureBadgeClass(value) {
+    return portFactureLabel(value) === 'Départ' ? 'badge-depart' : 'badge-arrivee';
+  }
+
+  function uniqueOptions(key) {
+    return sortTextValues([...new Set(rows.map((row) => row[key]).filter((value) => value && value !== '-'))]);
+  }
+
+  function summarizeByPort(key) {
+    const summary = new Map();
+    rows.forEach((row) => {
+      const port = row[key] || '-';
+      const bateau = row.bateau || '-';
+      const summaryKey = `${port}||${bateau}`;
+      const current = summary.get(summaryKey) || { port, bateau, total: 0, count: 0 };
+      current.total += row.tonnageNumber;
+      current.count += 1;
+      summary.set(summaryKey, current);
+    });
+    return [...summary.values()].map((item) => ({
+      ...item,
+      average: item.count ? item.total / item.count : 0,
+    }));
+  }
+
+  function summarizeMerchandise() {
+    const summary = new Map();
+    rows.forEach((row) => {
+      const labels = row.marchandises.length ? row.marchandises : ['-'];
+      labels.forEach((label) => {
+        summary.set(label, (summary.get(label) || 0) + row.tonnageNumber);
+      });
+    });
+    return [...summary.entries()].map(([label, total]) => ({ label, total }));
+  }
+
+  const departSummary = summarizeByPort('portDepart');
+  const arriveeSummary = summarizeByPort('portArrivee');
+  const merchandiseSummary = summarizeMerchandise();
+  const summaryTotal = (items) => items.reduce((sum, item) => sum + item.total, 0);
+  const summaryCount = (items) => items.reduce((sum, item) => sum + (item.count || 0), 0);
+  const summaryAverage = (items) => {
+    const total = summaryTotal(items);
+    const count = summaryCount(items);
+    return count ? total / count : 0;
+  };
+  const departSummaryTotal = summaryTotal(departSummary);
+  const departSummaryAverage = summaryAverage(departSummary);
+  const arriveeSummaryTotal = summaryTotal(arriveeSummary);
+  const arriveeSummaryAverage = summaryAverage(arriveeSummary);
+  const merchandiseSummaryTotal = summaryTotal(merchandiseSummary);
+  const totalWeight = rows.reduce((sum, row) => sum + row.tonnageNumber, 0);
+  const hasTariffs = rows.some((row) => hasTariffValue(row.tarif));
+  const totalTariff = rows.reduce((sum, row) => sum + row.tarifNumber, 0);
+  const uniqueDays = new Set(rows.map((row) => row.dateIso).filter(Boolean)).size;
+  const mainTableColspan = adminList ? 13 : (hasTrailingActionColumn ? 12 : 11);
+%>
+<main class="list-main">
+  <div class="page">
+  <% if (showBackLink) { %>
+    <div class="header-nav">
+      <a href="/home" class="back-link" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg>
+        Retour
+      </a>
+    </div>
+  <% } %>
+
+  <div class="list-page-head">
+    <h1>Liste des mesures</h1>
+  </div>
+
+  <div class="filters-card">
+    <h2>Filtres</h2>
+    <div class="period-row">
+      <span class="period-label">Période</span>
+      <button class="period-btn active" data-period="today">Aujourd'hui</button>
+      <button class="period-btn" data-period="yesterday">Hier</button>
+      <button class="period-btn" data-period="last7">7 derniers jours</button>
+      <button class="period-btn" data-period="thisMonth">Mois en cours</button>
+      <button class="period-btn" data-period="lastMonth">Mois précédent</button>
+      <button class="period-btn" data-period="all">Toutes</button>
+      <button class="period-btn" data-period="custom" data-custom-range>Personnalisé</button>
+    </div>
+
+    <div class="custom-range" data-custom-range-panel>
+      <label class="filter-label">
+        Du
+        <input type="date" name="startDate" id="startDate">
+      </label>
+      <label class="filter-label">
+        Au
+        <input type="date" name="endDate" id="endDate">
+      </label>
+    </div>
+
+    <div class="filter-grid">
+      <label class="filter-label">
+        Client
+        <select data-filter="client">
+          <option value="">Tous les clients</option>
+          <% uniqueOptions('client').forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+        </select>
+      </label>
+      <label class="filter-label">
+        Bateau
+        <select data-filter="bateau">
+          <option value="">Tous les bateaux</option>
+          <% uniqueOptions('bateau').forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+        </select>
+      </label>
+      <label class="filter-label">
+        Port départ
+        <select data-filter="portDepart">
+          <option value="">Tous les ports de départ</option>
+          <% uniqueOptions('portDepart').forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+        </select>
+      </label>
+      <label class="filter-label">
+        Port arrivé
+        <select data-filter="portArrivee">
+          <option value="">Tous les ports d'arrivée</option>
+          <% uniqueOptions('portArrivee').forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+        </select>
+      </label>
+      <label class="filter-label">
+        Marchandise
+        <select data-filter="marchandises">
+          <option value="">Toutes les marchandises</option>
+          <% sortTextValues([...new Set(rows.flatMap((row) => row.marchandises))]).forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+        </select>
+      </label>
+      <% if (adminList) { %>
+        <% if (canFilterByAuthor) { %>
+          <label class="filter-label">
+            Auteur
+            <select data-filter="auteur">
+              <option value="">Tous les auteurs</option>
+              <% uniqueOptions('auteur').forEach((value) => { %><option value="<%= value %>"><%= value %></option><% }) %>
+            </select>
+          </label>
+        <% } %>
+        <div class="filter-check-groups">
+          <fieldset class="filter-check-group">
+            <legend>Envoi par email</legend>
+            <label><input type="checkbox" data-check-filter="sent" data-check-value="1"> Envoyées</label>
+            <label><input type="checkbox" data-check-filter="sent" data-check-value="0"> Non envoyées</label>
+          </fieldset>
+          <fieldset class="filter-check-group">
+            <legend>Validation</legend>
+            <label><input type="checkbox" data-check-filter="validated" data-check-value="1"> Validées</label>
+            <label><input type="checkbox" data-check-filter="validated" data-check-value="0"> Non validées</label>
+          </fieldset>
+        </div>
+      <% } %>
+      <button class="reset-btn" id="resetFilters" type="button">Réinitialiser</button>
+    </div>
+  </div>
+
+  <% if (canUseMeasureActions) { %>
+    <div class="legend-bar">
+      <strong>Actions:</strong>
+      <span class="legend-item"><span class="legend-valid">✓</span> Valider (valide mesure)</span>
+      <span class="legend-item"><span class="legend-danger">×</span> Dévalider (retire validation)</span>
+      <span class="legend-item"><span class="legend-muted">✎</span> Modifier (édite mesure)</span>
+      <span class="legend-item"><span class="legend-danger">▣</span> Supprimer (efface mesure)</span>
+      <span class="legend-item"><span class="legend-mail">✉</span> Email (envoie par mail)</span>
+      <span class="legend-item"><span class="dot-sent"></span> (email déjà envoyé)</span>
+      <span class="legend-item"><span class="legend-pdf">PDF</span> (télécharge PDF)</span>
+    </div>
+  <% } %>
+
+  <div class="selection-bar" data-selection-bar hidden>
+    <div class="selection-bar-text">
+      <span class="selection-bar-dot" aria-hidden="true"></span>
+      <span data-selection-count>0 mesure sélectionnée</span>
+    </div>
+    <button class="selection-clear" type="button" data-selection-clear>Effacer la sélection</button>
+  </div>
+
+  <div class="table-card <%= adminList ? 'admin-table-card' : 'user-table-card' %> <%= canUseMeasureActions && !adminList ? 'user-actions-table-card' : '' %> <%= showSlipDownloadActions ? 'user-slip-table-card' : '' %>">
+    <div class="table-wrap">
+      <table id="measuresTable">
+        <thead>
+          <tr>
+            <th class="selection-heading" data-export="skip" aria-label="Sélection">
+              <span aria-hidden="true">✓</span>
+            </th>
+            <% if (adminList) { %>
+              <th>Date</th>
+              <th>Auteur</th>
+              <th>Client</th>
+            <% } else { %>
+              <th>Date</th>
+              <th>Auteur</th>
+              <th>Client</th>
+            <% } %>
+            <th>Affréteur</th>
+            <th>Bateau</th>
+            <th>Port départ</th>
+            <th>Port arrivé</th>
+            <% if (adminList) { %>
+              <th>Port facturé</th>
+            <% } %>
+            <th>Marchandise</th>
+            <th>Tonnage</th>
+            <% if (adminList) { %>
+              <th>Tarif</th>
+              <th data-export="skip">Actions</th>
+            <% } else { %>
+              <th>Statut</th>
+              <% if (hasTrailingActionColumn) { %>
+                <th data-export="skip"><%= canUseMeasureActions ? 'Actions' : 'Bon' %></th>
+              <% } %>
+            <% } %>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (rows.length) { %>
+            <% rows.forEach((row) => { %>
+              <tr
+                data-id="<%= row.id %>"
+                data-date="<%= row.dateIso %>"
+                data-bateau="<%= row.bateau %>"
+                data-port-depart="<%= row.portDepart %>"
+                data-port-arrivee="<%= row.portArrivee %>"
+                data-marchandises="<%= row.marchandises.join(', ') %>"
+                data-client="<%= row.client %>"
+                data-auteur="<%= row.auteur %>"
+                data-validated="<%= row.validee ? '1' : '0' %>"
+                data-sent="<%= row.emailEnvoye ? '1' : '0' %>"
+                data-client-emails="<%- encodeURIComponent(JSON.stringify(row.clientEmails || [])) %>"
+                data-affreteur-emails="<%- encodeURIComponent(JSON.stringify(row.affreteurEmails || [])) %>"
+                data-email-history="<%- encodeURIComponent(JSON.stringify(row.emailHistory || [])) %>"
+                data-tonnage="<%= row.tonnageNumber %>"
+                data-tarif="<%= row.tarifNumber %>"
+                data-has-tarif="<%= hasTariffValue(row.tarif) ? '1' : '0' %>"
+              >
+                <td class="selection-cell">
+                  <button class="selection-btn" type="button" data-selection-toggle data-id="<%= row.id %>" aria-pressed="false" aria-label="Sélectionner cette mesure" title="Sélectionner cette mesure">
+                    <span class="selection-icon" aria-hidden="true">✓</span>
+                  </button>
+                </td>
+                <% if (adminList) { %>
+                  <td class="td-muted"><%= row.date %></td>
+                  <td><%= row.auteur %></td>
+                <% } else { %>
+                  <td class="td-muted"><%= row.date %></td>
+                  <td><%= row.auteur %></td>
+                <% } %>
+                <td><%= row.client %></td>
+                <td class="td-muted" style="font-size:0.75rem"><%= row.affreteur %></td>
+                <td><%= row.bateau %></td>
+                <td><%= row.portDepart %></td>
+                <td><%= row.portArrivee %></td>
+                <% if (adminList) { %>
+                  <td><span class="badge <%= portFactureBadgeClass(row.portFacture) %>"><%= portFactureLabel(row.portFacture) %></span></td>
+                <% } %>
+                <td><%= row.marchandises.length ? row.marchandises.join(', ') : '-' %></td>
+                <td class="<%= row.tonnageNumber < 0 ? 'neg' : '' %>"><%= formatWeight(row.tonnage) %></td>
+                <% if (adminList) { %>
+                  <td><%= formatTariff(row.tarif) %></td>
+                  <td>
+                    <div class="action-group">
+                      <button class="btn <%= row.validee ? 'btn-unvalidate' : 'btn-validate' %>" type="button" data-action="validate" data-id="<%= row.id %>" data-validated="<%= row.validee ? '1' : '0' %>" title="<%= row.validee ? 'Dévalider' : 'Valider' %>"><%= row.validee ? 'Dévalider' : 'Valider' %></button>
+                      <a class="btn btn-edit" href="/mesures/<%= row.id %>/modifier" title="Modifier">Modifier</a>
+                      <button class="btn btn-delete" type="button" data-action="delete" data-id="<%= row.id %>" title="Supprimer">Supprimer</button>
+                      <% if (row.validee) { %>
+                        <button class="btn btn-email <%= row.emailEnvoye ? 'is-sent' : '' %>" type="button" data-action="email" data-id="<%= row.id %>" title="<%= row.emailEnvoye ? 'Email déjà envoyé' : 'Envoyer par email' %>">Email</button>
+                        <button class="btn btn-pdf" type="button" data-action="pdf" data-id="<%= row.id %>" title="Télécharger le PDF">PDF</button>
+                      <% } %>
+                    </div>
+                  </td>
+                <% } else { %>
+                  <td><span class="badge <%= row.badgeClass %>"><%= row.status %></span></td>
+                  <% if (canUseMeasureActions) { %>
+                    <td>
+                      <div class="action-group">
+                        <button class="btn <%= row.validee ? 'btn-unvalidate' : 'btn-validate' %>" type="button" data-action="validate" data-id="<%= row.id %>" data-validated="<%= row.validee ? '1' : '0' %>" title="<%= row.validee ? 'Dévalider' : 'Valider' %>"><%= row.validee ? 'Dévalider' : 'Valider' %></button>
+                        <a class="btn btn-edit" href="/mesures/<%= row.id %>/modifier" title="Modifier">Modifier</a>
+                        <button class="btn btn-delete" type="button" data-action="delete" data-id="<%= row.id %>" title="Supprimer">Supprimer</button>
+                        <% if (row.validee) { %>
+                          <button class="btn btn-email <%= row.emailEnvoye ? 'is-sent' : '' %>" type="button" data-action="email" data-id="<%= row.id %>" title="<%= row.emailEnvoye ? 'Email déjà envoyé' : 'Envoyer par email' %>">Email</button>
+                          <button class="btn btn-pdf" type="button" data-action="pdf" data-id="<%= row.id %>" title="Télécharger le PDF">PDF</button>
+                        <% } %>
+                      </div>
+                    </td>
+                  <% } else if (showSlipDownloadActions) { %>
+                    <td>
+                      <div class="action-group slip-action-group">
+                        <% if (row.validee) { %>
+                          <button class="btn btn-pdf" type="button" data-action="pdf" data-id="<%= row.id %>" title="Télécharger le bon PDF">PDF</button>
+                        <% } else { %>
+                          <span class="td-muted slip-unavailable">-</span>
+                        <% } %>
+                      </div>
+                    </td>
+                  <% } %>
+                <% } %>
+              </tr>
+            <% }) %>
+          <% } else { %>
+            <tr>
+              <td colspan="<%= mainTableColspan %>" class="td-muted empty-cell">Aucune mesure trouvée</td>
+            </tr>
+          <% } %>
+          <tr class="filtered-empty-row" hidden>
+            <td colspan="<%= mainTableColspan %>" class="td-muted empty-cell">Aucune mesure visible avec ces filtres</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="<%= adminList ? 10 : 9 %>">Total</td>
+            <td class="<%= totalWeight < 0 ? 'neg' : '' %>" data-summary-tonnage><%= formatWeight(totalWeight) %></td>
+            <% if (adminList) { %>
+              <td data-summary-tarif><%= hasTariffs ? formatMoney(totalTariff) : '-' %></td>
+              <td data-summary-count><%= rows.length %> mesure(s)</td>
+            <% } else { %>
+              <% if (canUseMeasureActions) { %>
+                <td data-summary-tarif><%= hasTariffs ? formatMoney(totalTariff) : '-' %></td>
+                <td data-summary-count><%= rows.length %> mesure(s)</td>
+              <% } else if (showSlipDownloadActions) { %>
+                <td colspan="2" data-summary-count><%= rows.length %> mesure(s)</td>
+              <% } else { %>
+                <td data-summary-count><%= rows.length %> mesure(s)</td>
+              <% } %>
+            <% } %>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="mobile-measures">
+    <% if (rows.length) { %>
+      <% rows.forEach((row) => { %>
+        <div
+          class="measure-card"
+          data-id="<%= row.id %>"
+          data-date="<%= row.dateIso %>"
+          data-bateau="<%= row.bateau %>"
+          data-port-depart="<%= row.portDepart %>"
+          data-port-arrivee="<%= row.portArrivee %>"
+          data-marchandises="<%= row.marchandises.join(', ') %>"
+          data-client="<%= row.client %>"
+          data-auteur="<%= row.auteur %>"
+          data-validated="<%= row.validee ? '1' : '0' %>"
+          data-sent="<%= row.emailEnvoye ? '1' : '0' %>"
+          data-client-emails="<%- encodeURIComponent(JSON.stringify(row.clientEmails || [])) %>"
+          data-affreteur-emails="<%- encodeURIComponent(JSON.stringify(row.affreteurEmails || [])) %>"
+          data-email-history="<%- encodeURIComponent(JSON.stringify(row.emailHistory || [])) %>"
+          data-tonnage="<%= row.tonnageNumber %>"
+          data-tarif="<%= row.tarifNumber %>"
+          data-has-tarif="<%= hasTariffValue(row.tarif) ? '1' : '0' %>"
+        >
+          <div class="measure-card-head">
+            <strong><%= row.date %></strong>
+            <span class="badge <%= row.badgeClass %>"><%= row.status %></span>
+            <button class="selection-btn mobile-selection-btn" type="button" data-selection-toggle data-id="<%= row.id %>" aria-pressed="false" aria-label="Sélectionner cette mesure">
+              <span class="selection-icon" aria-hidden="true">✓</span>
+              <span data-selection-label>Sélectionner</span>
+            </button>
+          </div>
+          <div class="measure-dl">
+            <div class="measure-dl-item"><span class="dl-label">Auteur</span><span class="dl-value"><%= row.auteur %></span></div>
+            <div class="measure-dl-item"><span class="dl-label">Client</span><span class="dl-value"><%= row.client %></span></div>
+            <div class="measure-dl-item"><span class="dl-label">Bateau</span><span class="dl-value"><%= row.bateau %></span></div>
+            <div class="measure-dl-item"><span class="dl-label">Affréteur</span><span class="dl-value"><%= row.affreteur %></span></div>
+            <div class="measure-dl-item"><span class="dl-label">Port départ</span><span class="dl-value"><%= row.portDepart %></span></div>
+            <div class="measure-dl-item"><span class="dl-label">Port arrivé</span><span class="dl-value"><%= row.portArrivee %></span></div>
+            <% if (adminList) { %>
+              <div class="measure-dl-item"><span class="dl-label">Port facturé</span><span class="dl-value"><%= portFactureLabel(row.portFacture) %></span></div>
+            <% } %>
+          </div>
+          <div class="measure-divider"></div>
+          <div class="measure-merch"><strong>Marchandise</strong> <%= row.marchandises.length ? row.marchandises.join(', ') : '-' %></div>
+          <div class="measure-totals">
+            <span>Tonnage: <strong class="<%= row.tonnageNumber < 0 ? 'neg' : '' %>"><%= formatWeight(row.tonnage) %></strong></span>
+            <% if (adminList) { %>
+              <span>Tarif: <strong><%= formatTariff(row.tarif) %></strong></span>
+            <% } %>
+          </div>
+          <% if (canUseMeasureActions) { %>
+            <div class="measure-actions">
+              <button class="btn <%= row.validee ? 'btn-unvalidate' : 'btn-validate' %>" type="button" data-action="validate" data-id="<%= row.id %>" data-validated="<%= row.validee ? '1' : '0' %>"><%= row.validee ? 'Dévalider' : 'Valider' %></button>
+              <a class="btn btn-edit" href="/mesures/<%= row.id %>/modifier">Modifier</a>
+              <button class="btn btn-delete" type="button" data-action="delete" data-id="<%= row.id %>">Supprimer</button>
+              <% if (row.validee) { %>
+                <button class="btn btn-email <%= row.emailEnvoye ? 'is-sent' : '' %>" type="button" data-action="email" data-id="<%= row.id %>">Email</button>
+                <button class="btn btn-pdf" type="button" data-action="pdf" data-id="<%= row.id %>">PDF</button>
+              <% } %>
+            </div>
+          <% } else if (showSlipDownloadActions && row.validee) { %>
+            <div class="measure-actions measure-actions--slip">
+              <button class="btn btn-pdf" type="button" data-action="pdf" data-id="<%= row.id %>">PDF</button>
+            </div>
+          <% } %>
+        </div>
+      <% }) %>
+      <div class="measure-card mobile-filtered-empty" hidden>
+        <div class="measure-card-head">
+          <strong>Aucune mesure visible avec ces filtres</strong>
+        </div>
+      </div>
+    <% } else { %>
+      <div class="measure-card">
+        <div class="measure-card-head">
+          <strong>Aucune mesure</strong>
+        </div>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (canViewRecap) { %>
+    <div class="recap-section">
+      <div class="recap-header">
+        <h2>Récapitulatif</h2>
+        <% if (canUseRecapExports) { %>
+          <div class="export-group">
+            <button class="export-btn btn-excel-tables" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg>
+              Excel Tableaux
+            </button>
+            <button class="export-btn btn-excel-measures" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 9h1"/><path d="M9 13h6"/><path d="M9 17h6"/></svg>
+              Excel Mesures
+            </button>
+            <button class="export-btn btn-pdf-measures" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6"/><path d="M9 17h3"/></svg>
+              PDF Mesures
+            </button>
+            <button class="export-btn btn-email-main" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="m22 6-10 7L2 6"/></svg>
+              Exporter par email
+            </button>
+          </div>
+        <% } %>
+      </div>
+
+      <div class="recap-grid">
+        <div class="recap-card">
+          <h3>Général</h3>
+          <div class="stat-grid">
+            <div class="stat-item">
+              <span class="stat-label">Nombre total de mesures</span>
+              <span class="stat-value" data-general-count><%= rows.length %></span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Poids total</span>
+              <span class="stat-value <%= totalWeight < 0 ? 'neg' : '' %>" data-general-weight><%= formatWeight(totalWeight) %></span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Nombre de jours différents</span>
+              <span class="stat-value" data-general-days><%= uniqueDays %></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="recap-card">
+          <h3>Par port de départ</h3>
+          <table class="recap-table">
+            <thead>
+              <tr>
+                <th>Port</th>
+                <th>Bateau</th>
+                <th>Poids total</th>
+                <th>Moyen/bateau</th>
+              </tr>
+            </thead>
+            <tbody data-port-summary="portDepart">
+              <% if (departSummary.length) { %>
+                <% departSummary.forEach((item) => { %>
+                  <tr>
+                    <td><%= item.port %></td>
+                    <td><%= item.bateau %></td>
+                    <td class="<%= item.total < 0 ? 'neg' : '' %>"><%= formatWeight(item.total) %></td>
+                    <td class="<%= item.average < 0 ? 'neg' : '' %>"><%= formatWeight(item.average) %></td>
+                  </tr>
+                <% }) %>
+              <% } else { %>
+                <tr><td colspan="4" class="td-muted empty-cell">Aucune donnée</td></tr>
+              <% } %>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">Total</td>
+                <td class="<%= departSummaryTotal < 0 ? 'neg' : '' %>" data-port-summary-total="portDepart"><%= formatWeight(departSummaryTotal) %></td>
+                <td class="<%= departSummaryAverage < 0 ? 'neg' : '' %>" data-port-summary-average="portDepart"><%= formatWeight(departSummaryAverage) %></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="recap-card">
+          <h3>Par port d'arrivée</h3>
+          <table class="recap-table">
+            <thead>
+              <tr>
+                <th>Port</th>
+                <th>Bateau</th>
+                <th>Poids total</th>
+                <th>Moyen/bateau</th>
+              </tr>
+            </thead>
+            <tbody data-port-summary="portArrivee">
+              <% if (arriveeSummary.length) { %>
+                <% arriveeSummary.forEach((item) => { %>
+                  <tr>
+                    <td><%= item.port %></td>
+                    <td><%= item.bateau %></td>
+                    <td class="<%= item.total < 0 ? 'neg' : '' %>"><%= formatWeight(item.total) %></td>
+                    <td class="<%= item.average < 0 ? 'neg' : '' %>"><%= formatWeight(item.average) %></td>
+                  </tr>
+                <% }) %>
+              <% } else { %>
+                <tr><td colspan="4" class="td-muted empty-cell">Aucune donnée</td></tr>
+              <% } %>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">Total</td>
+                <td class="<%= arriveeSummaryTotal < 0 ? 'neg' : '' %>" data-port-summary-total="portArrivee"><%= formatWeight(arriveeSummaryTotal) %></td>
+                <td class="<%= arriveeSummaryAverage < 0 ? 'neg' : '' %>" data-port-summary-average="portArrivee"><%= formatWeight(arriveeSummaryAverage) %></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="recap-card">
+          <h3>Par marchandise</h3>
+          <table class="recap-table">
+            <thead>
+              <tr>
+                <th>Marchandise</th>
+                <th>Poids total</th>
+              </tr>
+            </thead>
+            <tbody data-merchandise-summary>
+              <% if (merchandiseSummary.length) { %>
+                <% merchandiseSummary.forEach((item) => { %>
+                  <tr>
+                    <td><%= item.label %></td>
+                    <td class="<%= item.total < 0 ? 'neg' : '' %>"><%= formatWeight(item.total) %></td>
+                  </tr>
+                <% }) %>
+              <% } else { %>
+                <tr><td colspan="2" class="td-muted empty-cell">Aucune donnée</td></tr>
+              <% } %>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td class="<%= merchandiseSummaryTotal < 0 ? 'neg' : '' %>" data-merchandise-summary-total><%= formatWeight(merchandiseSummaryTotal) %></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% } %>
+  </div>
+</main>
+
+<div class="email-modal" id="emailModal" hidden>
+  <div class="email-modal-panel" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
+    <div class="email-modal-head">
+      <h2 id="emailModalTitle">Envoyer par email</h2>
+      <button class="email-modal-close" type="button" data-email-cancel aria-label="Fermer">×</button>
+    </div>
+    <div class="email-modal-body">
+      <label class="email-modal-label" for="emailRecipientInput">Ajouter une adresse email</label>
+      <div class="email-add-row">
+        <input type="email" id="emailRecipientInput" placeholder="exemple@email.com">
+        <button class="btn btn-black" type="button" id="emailAddButton">Ajouter</button>
+      </div>
+      <div class="email-modal-label">Destinataires <span class="email-required">(* au moins un requis)</span></div>
+      <div class="email-recipient-list" id="emailRecipientList"></div>
+      <label class="email-modal-label email-select-label" for="emailRecipientSelect">Ou sélectionner un client</label>
+      <select class="email-select" id="emailRecipientSelect">
+        <option value="">Aucun email sélectionné</option>
+      </select>
+      <div class="email-client-actions">
+        <button class="btn btn-outline" type="button" id="emailClearClientButton">Désélectionner tous les emails du client</button>
+        <button class="btn btn-black" type="button" id="emailSelectClientButton">Sélectionner tous les emails du client</button>
+        <button class="btn btn-black" type="button" id="emailSelectAffreteurButton">Sélectionner tous les emails de l'affréteur</button>
+      </div>
+      <div class="email-history-section">
+        <div class="email-modal-label">Historique des envois</div>
+        <div class="email-history-list" id="emailHistoryList"></div>
+      </div>
+    </div>
+    <div class="email-modal-actions">
+      <button class="btn btn-outline" type="button" data-email-cancel>Annuler</button>
+      <button class="btn btn-black" type="button" id="emailSendButton">Envoyer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const isAdminList = <%= adminList ? 'true' : 'false' %>;
+  const periodButtons = document.querySelectorAll('.period-btn');
+  const customButton = document.querySelector('[data-custom-range]');
+  const customPanel = document.querySelector('[data-custom-range-panel]');
+  const filterSelects = document.querySelectorAll('[data-filter]');
+  const filterCheckboxes = document.querySelectorAll('[data-check-filter]');
+  const tableRows = document.querySelectorAll('tbody tr[data-id]');
+  const mobileCards = document.querySelectorAll('.measure-card[data-id]');
+  const filteredEmptyRow = document.querySelector('.filtered-empty-row');
+  const mobileFilteredEmpty = document.querySelector('.mobile-filtered-empty');
+  const selectionBar = document.querySelector('[data-selection-bar]');
+  const selectionCount = document.querySelector('[data-selection-count]');
+  const selectionClearButton = document.querySelector('[data-selection-clear]');
+  const selectionButtons = document.querySelectorAll('[data-selection-toggle]');
+  const summaryTonnage = document.querySelector('[data-summary-tonnage]');
+  const summaryTarif = document.querySelector('[data-summary-tarif]');
+  const summaryCount = document.querySelector('[data-summary-count]');
+  const generalCount = document.querySelector('[data-general-count]');
+  const generalWeight = document.querySelector('[data-general-weight]');
+  const generalDays = document.querySelector('[data-general-days]');
+  const portSummaryBodies = document.querySelectorAll('[data-port-summary]');
+  const portSummaryTotalCells = document.querySelectorAll('[data-port-summary-total]');
+  const portSummaryAverageCells = document.querySelectorAll('[data-port-summary-average]');
+  const merchandiseSummaryBody = document.querySelector('[data-merchandise-summary]');
+  const merchandiseSummaryTotal = document.querySelector('[data-merchandise-summary-total]');
+  const startDateInput = document.getElementById('startDate');
+  const endDateInput = document.getElementById('endDate');
+  const emailModal = document.getElementById('emailModal');
+  const emailModalTitle = document.getElementById('emailModalTitle');
+  const emailRecipientInput = document.getElementById('emailRecipientInput');
+  const emailRecipientSelect = document.getElementById('emailRecipientSelect');
+  const emailRecipientList = document.getElementById('emailRecipientList');
+  const emailAddButton = document.getElementById('emailAddButton');
+  const emailSendButton = document.getElementById('emailSendButton');
+  const emailClearClientButton = document.getElementById('emailClearClientButton');
+  const emailSelectClientButton = document.getElementById('emailSelectClientButton');
+  const emailSelectAffreteurButton = document.getElementById('emailSelectAffreteurButton');
+  const emailHistoryList = document.getElementById('emailHistoryList');
+  let emailDialogResolve = null;
+  let emailDialogRecipients = [];
+  let emailDialogClientRecipients = [];
+  let emailDialogAffreteurRecipients = [];
+  let emailDialogHistory = [];
+  const selectedMeasureIds = new Set();
+  const filterStateStorageKey = `stage:list:filters:${isAdminList ? 'admin' : 'user'}:v1`;
+  const filterStateCookieKey = `stage_list_filters_${isAdminList ? 'admin' : 'user'}_v1`;
+  const filterStateHashPrefix = 'filters=';
+
+  function storageAvailable() {
+    try {
+      const key = '__stage_list_storage_test__';
+      window.localStorage.setItem(key, '1');
+      window.localStorage.removeItem(key);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function cookieStorageAvailable() {
+    try {
+      const testKey = `${filterStateCookieKey}_test`;
+      document.cookie = `${testKey}=1; path=/; max-age=60; SameSite=Lax`;
+      const isAvailable = document.cookie.split(';').some((item) => item.trim() === `${testKey}=1`);
+      document.cookie = `${testKey}=; path=/; max-age=0; SameSite=Lax`;
+      return isAvailable;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  const canUseLocalFilterStorage = storageAvailable();
+  const canUseCookieFilterStorage = !canUseLocalFilterStorage && cookieStorageAvailable();
+  const canUseHashFilterStorage = !canUseLocalFilterStorage && !canUseCookieFilterStorage;
+  const canPersistFilterState = true;
+
+  function writeFilterState(payload) {
+    if (canUseLocalFilterStorage) {
+      window.localStorage.setItem(filterStateStorageKey, payload);
+      return;
+    }
+
+    if (canUseCookieFilterStorage) {
+      document.cookie = `${filterStateCookieKey}=${encodeURIComponent(payload)}; path=/; max-age=2592000; SameSite=Lax`;
+      return;
+    }
+
+    if (canUseHashFilterStorage) {
+      const nextHash = `#${filterStateHashPrefix}${encodeURIComponent(payload)}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+      }
+    }
+  }
+
+  function readFilterState() {
+    if (canUseLocalFilterStorage) {
+      return window.localStorage.getItem(filterStateStorageKey);
+    }
+
+    if (canUseCookieFilterStorage) {
+      const prefix = `${filterStateCookieKey}=`;
+      const cookie = document.cookie
+        .split(';')
+        .map((item) => item.trim())
+        .find((item) => item.startsWith(prefix));
+      if (cookie) return decodeURIComponent(cookie.slice(prefix.length));
+    }
+
+    if (canUseHashFilterStorage) {
+      const hash = window.location.hash.replace(/^#/, '');
+      return hash.startsWith(filterStateHashPrefix)
+        ? decodeURIComponent(hash.slice(filterStateHashPrefix.length))
+        : null;
+    }
+
+    return null;
+  }
+
+  function removeFilterState() {
+    if (canUseLocalFilterStorage) {
+      window.localStorage.removeItem(filterStateStorageKey);
+    }
+
+    if (canUseCookieFilterStorage) {
+      document.cookie = `${filterStateCookieKey}=; path=/; max-age=0; SameSite=Lax`;
+    }
+
+    if (canUseHashFilterStorage && window.location.hash.replace(/^#/, '').startsWith(filterStateHashPrefix)) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }
+
+  function localIsoDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function addDays(date, days) {
+    const copy = new Date(date);
+    copy.setDate(copy.getDate() + days);
+    return copy;
+  }
+
+  function monthName(offset = 0) {
+    const now = new Date();
+    const monthDate = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    return monthDate.toLocaleString('fr-FR', { month: 'long' }).toLocaleUpperCase('fr-FR');
+  }
+
+  function updateMonthPeriodLabels() {
+    const currentMonthButton = document.querySelector('[data-period="thisMonth"]');
+    const previousMonthButton = document.querySelector('[data-period="lastMonth"]');
+    if (currentMonthButton) currentMonthButton.textContent = `Mois de ${monthName(0)}`;
+    if (previousMonthButton) previousMonthButton.textContent = `Mois ${monthName(-1)}`;
+  }
+
+  function splitEmailInput(value) {
+    return String(value || '')
+      .split(/[,;\n\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function isValidEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+  }
+
+  function uniqueEmails(values) {
+    const seen = new Set();
+    return values
+      .map((email) => String(email || '').trim())
+      .filter((email) => {
+        const key = email.toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  function clientEmailsFromElement(element) {
+    return jsonDatasetArray(element, 'clientEmails');
+  }
+
+  function affreteurEmailsFromElement(element) {
+    return jsonDatasetArray(element, 'affreteurEmails');
+  }
+
+  function emailHistoryFromElement(element) {
+    return jsonDatasetArray(element, 'emailHistory');
+  }
+
+  function jsonDatasetArray(element, key) {
+    if (!element?.dataset[key]) return [];
+
+    try {
+      const parsed = JSON.parse(decodeURIComponent(element.dataset[key]));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function clientEmailsForIds(ids = []) {
+    const wantedIds = new Set(ids.map(String));
+    return uniqueEmails([...tableRows]
+      .filter((row) => wantedIds.has(String(row.dataset.id || '')))
+      .flatMap(clientEmailsFromElement));
+  }
+
+  function affreteurEmailsForIds(ids = []) {
+    const wantedIds = new Set(ids.map(String));
+    return uniqueEmails([...tableRows]
+      .filter((row) => wantedIds.has(String(row.dataset.id || '')))
+      .flatMap(affreteurEmailsFromElement));
+  }
+
+  function emailHistoryForIds(ids = []) {
+    const wantedIds = new Set(ids.map(String));
+    return [...tableRows]
+      .filter((row) => wantedIds.has(String(row.dataset.id || '')))
+      .flatMap(emailHistoryFromElement)
+      .slice(0, 8);
+  }
+
+  function renderEmailRecipients() {
+    if (!emailRecipientList) return;
+    emailRecipientList.innerHTML = '';
+
+    if (!emailDialogRecipients.length) {
+      const empty = document.createElement('div');
+      empty.className = 'email-recipient-empty';
+      empty.textContent = emailDialogClientRecipients.length
+        ? 'Aucun email sélectionné'
+        : 'Aucun email client trouvé';
+      emailRecipientList.appendChild(empty);
+      return;
+    }
+
+    emailDialogRecipients.forEach((email) => {
+      const item = document.createElement('div');
+      item.className = 'email-recipient-item';
+      const label = document.createElement('span');
+      label.textContent = email;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Retirer ${email}`);
+      remove.addEventListener('click', () => {
+        emailDialogRecipients = emailDialogRecipients.filter((itemEmail) => itemEmail !== email);
+        renderEmailRecipients();
+      });
+      item.append(label, remove);
+      emailRecipientList.appendChild(item);
+    });
+  }
+
+  function renderEmailSelect() {
+    if (!emailRecipientSelect) return;
+    const options = uniqueEmails([...emailDialogClientRecipients, ...emailDialogAffreteurRecipients]);
+    emailRecipientSelect.replaceChildren();
+
+    const emptyOption = document.createElement('option');
+    emptyOption.value = '';
+    emptyOption.textContent = 'Aucun email sélectionné';
+    emailRecipientSelect.append(emptyOption);
+
+    options.forEach((email) => {
+      const option = document.createElement('option');
+      option.value = email;
+      option.textContent = email;
+      emailRecipientSelect.append(option);
+    });
+  }
+
+  function renderEmailHistory() {
+    if (!emailHistoryList) return;
+    emailHistoryList.innerHTML = '';
+
+    if (!emailDialogHistory.length) {
+      const empty = document.createElement('div');
+      empty.className = 'email-history-empty';
+      empty.textContent = 'Aucun envoi enregistré';
+      emailHistoryList.append(empty);
+      return;
+    }
+
+    emailDialogHistory.forEach((entry) => {
+      const item = document.createElement('div');
+      item.className = 'email-history-item';
+
+      const date = document.createElement('strong');
+      date.textContent = entry.sentAt || '-';
+
+      const type = document.createElement('span');
+      type.textContent = entry.type || entry.subject || 'Email';
+
+      const recipients = document.createElement('span');
+      recipients.textContent = `Destinataires : ${(entry.recipients || []).join(', ') || '-'}`;
+
+      const author = document.createElement('span');
+      author.textContent = entry.author ? `Envoyé par ${entry.author}` : '';
+
+      item.append(date, type, recipients);
+      if (author.textContent) item.append(author);
+      emailHistoryList.append(item);
+    });
+  }
+
+  function addEmailRecipientsFromInput() {
+    const values = splitEmailInput(emailRecipientInput?.value);
+    const invalid = values.find((email) => !isValidEmail(email));
+    if (invalid) {
+      window.AppToast?.error(`Adresse email invalide: ${invalid}`);
+      return false;
+    }
+
+    const known = new Set(emailDialogRecipients.map((email) => email.toLowerCase()));
+    values.forEach((email) => {
+      const key = email.toLowerCase();
+      if (!known.has(key)) {
+        known.add(key);
+        emailDialogRecipients.push(email);
+      }
+    });
+
+    if (emailRecipientInput) emailRecipientInput.value = '';
+    renderEmailRecipients();
+    return true;
+  }
+
+  function closeEmailDialog(value) {
+    if (emailModal) emailModal.hidden = true;
+    if (!emailDialogResolve) return;
+    emailDialogResolve(value);
+    emailDialogResolve = null;
+  }
+
+  function openEmailDialog(title, clientRecipients = [], affreteurRecipients = [], historyEntries = []) {
+    if (!emailModal) return Promise.resolve('');
+
+    emailDialogClientRecipients = uniqueEmails(clientRecipients);
+    emailDialogAffreteurRecipients = uniqueEmails(affreteurRecipients);
+    emailDialogRecipients = [...emailDialogClientRecipients];
+    emailDialogHistory = Array.isArray(historyEntries) ? historyEntries : [];
+    renderEmailRecipients();
+    renderEmailSelect();
+    renderEmailHistory();
+    if (emailModalTitle) emailModalTitle.textContent = title;
+    if (emailRecipientInput) emailRecipientInput.value = '';
+    if (emailRecipientSelect) emailRecipientSelect.value = '';
+    emailModal.hidden = false;
+    emailRecipientInput?.focus();
+
+    return new Promise((resolve) => {
+      emailDialogResolve = resolve;
+    });
+  }
+
+  function monthBounds(offset = 0) {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0);
+    return [localIsoDate(start), localIsoDate(end)];
+  }
+
+  function currentPeriod() {
+    return document.querySelector('.period-btn.active')?.dataset.period || 'all';
+  }
+
+  function saveFilterState() {
+    if (!canPersistFilterState) return;
+
+    const state = {
+      period: currentPeriod(),
+      startDate: startDateInput?.value || '',
+      endDate: endDateInput?.value || '',
+      selects: {},
+      checks: {},
+      selectedIds: [...selectedMeasureIds],
+    };
+
+    filterSelects.forEach((select) => {
+      if (select.dataset.filter) state.selects[select.dataset.filter] = select.value || '';
+    });
+
+    filterCheckboxes.forEach((checkbox) => {
+      const key = `${checkbox.dataset.checkFilter || ''}:${checkbox.dataset.checkValue || ''}`;
+      if (key !== ':') state.checks[key] = Boolean(checkbox.checked);
+    });
+
+    try {
+      writeFilterState(JSON.stringify(state));
+    } catch (error) {
+    }
+  }
+
+  function savedFilterState() {
+    if (!canPersistFilterState) return null;
+
+    try {
+      const parsed = JSON.parse(readFilterState() || 'null');
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function clearSavedFilterState() {
+    if (!canPersistFilterState) return;
+
+    try {
+      removeFilterState();
+    } catch (error) {
+    }
+  }
+
+  function restoreFilterState() {
+    const state = savedFilterState();
+    if (!state) return false;
+
+    const period = state.period || 'all';
+    let hasPeriod = false;
+    periodButtons.forEach((button) => {
+      const isActive = button.dataset.period === period;
+      button.classList.toggle('active', isActive);
+      if (isActive) hasPeriod = true;
+    });
+    if (!hasPeriod) {
+      periodButtons.forEach((button) => button.classList.toggle('active', button.dataset.period === 'all'));
+    }
+    if (customPanel) customPanel.classList.toggle('is-open', hasPeriod && period === 'custom');
+
+    if (startDateInput) startDateInput.value = state.startDate || '';
+    if (endDateInput) endDateInput.value = state.endDate || '';
+
+    filterSelects.forEach((select) => {
+      const value = state.selects?.[select.dataset.filter] || '';
+      const exists = !value || [...select.options].some((option) => option.value === value);
+      select.value = exists ? value : '';
+    });
+
+    filterCheckboxes.forEach((checkbox) => {
+      const key = `${checkbox.dataset.checkFilter || ''}:${checkbox.dataset.checkValue || ''}`;
+      checkbox.checked = Boolean(state.checks?.[key]);
+    });
+
+    selectedMeasureIds.clear();
+    const existingIds = new Set([...tableRows].map((row) => String(row.dataset.id || '')).filter(Boolean));
+    if (Array.isArray(state.selectedIds)) {
+      state.selectedIds.forEach((id) => {
+        const key = String(id || '');
+        if (existingIds.has(key)) selectedMeasureIds.add(key);
+      });
+    }
+
+    return true;
+  }
+
+  function rangeForPeriod(period) {
+    const today = new Date();
+    const todayIso = localIsoDate(today);
+
+    if (period === 'all') return [null, null];
+    if (period === 'yesterday') {
+      const yesterday = localIsoDate(addDays(today, -1));
+      return [yesterday, yesterday];
+    }
+    if (period === 'last7') return [localIsoDate(addDays(today, -6)), todayIso];
+    if (period === 'thisMonth') return monthBounds(0);
+    if (period === 'lastMonth') return monthBounds(-1);
+    if (period === 'custom') return [startDateInput.value || null, endDateInput.value || null];
+    return [todayIso, todayIso];
+  }
+
+  function normalize(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  function matchesSelectFilter(key, dataValue, selectedValue) {
+    const expectedValue = normalize(selectedValue);
+    if (!expectedValue) return true;
+
+    if (key === 'marchandises') {
+      return splitDatasetValues(dataValue).some((item) => normalize(item) === expectedValue);
+    }
+
+    return normalize(dataValue) === expectedValue;
+  }
+
+  function matchesFilters(element) {
+    const [start, end] = rangeForPeriod(currentPeriod());
+    const rowDate = element.dataset.date || '';
+    if (start && rowDate && rowDate < start) return false;
+    if (end && rowDate && rowDate > end) return false;
+
+    for (const select of filterSelects) {
+      const value = select.value;
+      if (!value) continue;
+      const key = select.dataset.filter;
+      if (!matchesSelectFilter(key, element.dataset[key], value)) return false;
+    }
+
+    const checkboxGroups = [...new Set([...filterCheckboxes].map((checkbox) => checkbox.dataset.checkFilter))];
+    for (const group of checkboxGroups) {
+      const checkedValues = [...filterCheckboxes]
+        .filter((checkbox) => checkbox.dataset.checkFilter === group && checkbox.checked)
+        .map((checkbox) => checkbox.dataset.checkValue);
+      if (checkedValues.length && !checkedValues.includes(element.dataset[group] || '0')) return false;
+    }
+
+    return true;
+  }
+
+  function scopedRowsForFilters(filteredRows) {
+    if (!selectedMeasureIds.size) return filteredRows;
+    return filteredRows.filter((row) => selectedMeasureIds.has(String(row.dataset.id || '')));
+  }
+
+  function updateSelectionDisplay(scopedCount = 0) {
+    tableRows.forEach((row) => {
+      const isSelected = selectedMeasureIds.has(String(row.dataset.id || ''));
+      row.classList.toggle('is-selected', isSelected);
+      row.dataset.selected = isSelected ? '1' : '0';
+    });
+
+    mobileCards.forEach((card) => {
+      const isSelected = selectedMeasureIds.has(String(card.dataset.id || ''));
+      card.classList.toggle('is-selected', isSelected);
+      card.dataset.selected = isSelected ? '1' : '0';
+    });
+
+    selectionButtons.forEach((button) => {
+      const isSelected = selectedMeasureIds.has(String(button.dataset.id || ''));
+      button.classList.toggle('is-selected', isSelected);
+      button.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      button.setAttribute('aria-label', isSelected ? 'Retirer cette mesure de la sélection' : 'Sélectionner cette mesure');
+      const label = button.querySelector('[data-selection-label]');
+      if (label) label.textContent = isSelected ? 'Sélectionnée' : 'Sélectionner';
+      button.title = isSelected ? 'Retirer de la sélection' : 'Sélectionner cette mesure';
+    });
+
+    if (selectionBar) selectionBar.hidden = selectedMeasureIds.size === 0;
+    if (!selectionCount) return;
+
+    if (!selectedMeasureIds.size) {
+      selectionCount.textContent = '0 mesure sélectionnée';
+      return;
+    }
+
+    const totalSelected = selectedMeasureIds.size;
+    const totalLabel = totalSelected > 1 ? 'mesures sélectionnées' : 'mesure sélectionnée';
+    selectionCount.textContent = scopedCount === totalSelected
+      ? `${totalSelected} ${totalLabel}`
+      : `${scopedCount}/${totalSelected} ${totalLabel} dans les filtres`;
+  }
+
+  function toggleMeasureSelection(id) {
+    const key = String(id || '');
+    if (!key) return;
+    if (selectedMeasureIds.has(key)) {
+      selectedMeasureIds.delete(key);
+    } else {
+      selectedMeasureIds.add(key);
+    }
+    applyFilters();
+  }
+
+  function parseNumber(value) {
+    const number = Number.parseFloat(String(value || '').replace(',', '.'));
+    return Number.isFinite(number) ? number : 0;
+  }
+
+  function formatDecimalWithoutRounding(value, decimals = 3) {
+    const raw = String(value ?? '').trim().replace(/\s/g, '').replace(',', '.');
+    if (!raw) return '';
+    const match = raw.match(/(-?)(\d+)(?:\.(\d+))?/);
+    if (!match) return String(value ?? '');
+    const decimalText = (match[3] || '').padEnd(decimals, '0').slice(0, decimals);
+    return `${match[1]}${match[2]},${decimalText}`;
+  }
+
+  function formatWeightTotal(value) {
+    return `${formatDecimalWithoutRounding(value, 3)} tonnes`;
+  }
+
+  function formatMoneyTotal(value, hasVisibleTariff) {
+    if (!hasVisibleTariff) return '-';
+    return `${value.toFixed(2).replace('.', ',')} €`;
+  }
+
+  function updateTableSummary(visibleRows, displayedRowCount = visibleRows.length) {
+    if (filteredEmptyRow) {
+      filteredEmptyRow.hidden = displayedRowCount > 0 || tableRows.length === 0;
+    }
+
+    const totalTonnage = visibleRows.reduce((sum, row) => sum + parseNumber(row.dataset.tonnage), 0);
+    const totalTarif = visibleRows.reduce((sum, row) => sum + parseNumber(row.dataset.tarif), 0);
+    const hasVisibleTariff = visibleRows.some((row) => row.dataset.hasTarif === '1');
+
+    if (summaryTonnage) {
+      summaryTonnage.textContent = formatWeightTotal(totalTonnage);
+      summaryTonnage.classList.toggle('neg', totalTonnage < 0);
+    }
+    if (summaryTarif) summaryTarif.textContent = formatMoneyTotal(totalTarif, hasVisibleTariff);
+    if (summaryCount) summaryCount.textContent = `${visibleRows.length} mesure(s)`;
+  }
+
+  function updateGeneralSummary(visibleRows) {
+    const totalTonnage = visibleRows.reduce((sum, row) => sum + parseNumber(row.dataset.tonnage), 0);
+    const uniqueVisibleDays = new Set(
+      visibleRows
+        .map((row) => row.dataset.date)
+        .filter(Boolean),
+    ).size;
+
+    if (generalCount) generalCount.textContent = String(visibleRows.length);
+    if (generalWeight) {
+      generalWeight.textContent = formatWeightTotal(totalTonnage);
+      generalWeight.classList.toggle('neg', totalTonnage < 0);
+    }
+    if (generalDays) generalDays.textContent = String(uniqueVisibleDays);
+  }
+
+  function summarizeVisibleByPort(visibleRows, key) {
+    const summary = new Map();
+    visibleRows.forEach((row) => {
+      const port = row.dataset[key] || '-';
+      const bateau = row.dataset.bateau || '-';
+      const summaryKey = `${port}||${bateau}`;
+      const current = summary.get(summaryKey) || { port, bateau, total: 0, count: 0 };
+      current.total += parseNumber(row.dataset.tonnage);
+      current.count += 1;
+      summary.set(summaryKey, current);
+    });
+
+    return [...summary.values()].map((item) => ({
+      ...item,
+      average: item.count ? item.total / item.count : 0,
+    }));
+  }
+
+  function renderPortSummaryRows(body, items) {
+    body.replaceChildren();
+
+    if (!items.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.className = 'td-muted empty-cell';
+      cell.textContent = 'Aucune donnée';
+      row.append(cell);
+      body.append(row);
+      return;
+    }
+
+    items.forEach((item) => {
+      const row = document.createElement('tr');
+      const portCell = document.createElement('td');
+      const boatCell = document.createElement('td');
+      const totalCell = document.createElement('td');
+      const averageCell = document.createElement('td');
+
+      portCell.textContent = item.port;
+      boatCell.textContent = item.bateau;
+      totalCell.textContent = formatWeightTotal(item.total);
+      averageCell.textContent = formatWeightTotal(item.average);
+      totalCell.classList.toggle('neg', item.total < 0);
+      averageCell.classList.toggle('neg', item.average < 0);
+
+      row.append(portCell, boatCell, totalCell, averageCell);
+      body.append(row);
+    });
+  }
+
+  function updatePortSummaries(visibleRows) {
+    portSummaryBodies.forEach((body) => {
+      const items = summarizeVisibleByPort(visibleRows, body.dataset.portSummary);
+      const total = items.reduce((sum, item) => sum + item.total, 0);
+      const count = items.reduce((sum, item) => sum + item.count, 0);
+      const average = count ? total / count : 0;
+
+      renderPortSummaryRows(body, items);
+
+      portSummaryTotalCells.forEach((cell) => {
+        if (cell.dataset.portSummaryTotal !== body.dataset.portSummary) return;
+        cell.textContent = formatWeightTotal(total);
+        cell.classList.toggle('neg', total < 0);
+      });
+      portSummaryAverageCells.forEach((cell) => {
+        if (cell.dataset.portSummaryAverage !== body.dataset.portSummary) return;
+        cell.textContent = formatWeightTotal(average);
+        cell.classList.toggle('neg', average < 0);
+      });
+    });
+  }
+
+  function splitDatasetValues(value) {
+    return String(value || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function summarizeVisibleMerchandise(visibleRows) {
+    const summary = new Map();
+    visibleRows.forEach((row) => {
+      const labels = splitDatasetValues(row.dataset.marchandises);
+      const tonnage = parseNumber(row.dataset.tonnage);
+      (labels.length ? labels : ['-']).forEach((label) => {
+        summary.set(label, (summary.get(label) || 0) + tonnage);
+      });
+    });
+
+    return [...summary.entries()].map(([label, total]) => ({ label, total }));
+  }
+
+  function updateMerchandiseSummary(visibleRows) {
+    if (!merchandiseSummaryBody) return;
+
+    const items = summarizeVisibleMerchandise(visibleRows);
+    const total = items.reduce((sum, item) => sum + item.total, 0);
+    merchandiseSummaryBody.replaceChildren();
+
+    if (merchandiseSummaryTotal) {
+      merchandiseSummaryTotal.textContent = formatWeightTotal(total);
+      merchandiseSummaryTotal.classList.toggle('neg', total < 0);
+    }
+
+    if (!items.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 2;
+      cell.className = 'td-muted empty-cell';
+      cell.textContent = 'Aucune donnée';
+      row.append(cell);
+      merchandiseSummaryBody.append(row);
+      return;
+    }
+
+    items.forEach((item) => {
+      const row = document.createElement('tr');
+      const labelCell = document.createElement('td');
+      const totalCell = document.createElement('td');
+
+      labelCell.textContent = item.label;
+      totalCell.textContent = formatWeightTotal(item.total);
+      totalCell.classList.toggle('neg', item.total < 0);
+
+      row.append(labelCell, totalCell);
+      merchandiseSummaryBody.append(row);
+    });
+  }
+
+  function applyFilters({ persist = true } = {}) {
+    const filteredRows = [];
+    let visibleCards = 0;
+    tableRows.forEach((row) => {
+      const isVisible = matchesFilters(row);
+      row.style.display = isVisible ? '' : 'none';
+      if (isVisible) filteredRows.push(row);
+    });
+    mobileCards.forEach((card) => {
+      const isVisible = matchesFilters(card);
+      card.style.display = isVisible ? '' : 'none';
+      if (isVisible) visibleCards += 1;
+    });
+    if (mobileFilteredEmpty) {
+      mobileFilteredEmpty.hidden = visibleCards > 0 || mobileCards.length === 0;
+    }
+    const scopedRows = scopedRowsForFilters(filteredRows);
+    updateSelectionDisplay(scopedRows.length);
+    updateTableSummary(scopedRows, filteredRows.length);
+    updateGeneralSummary(scopedRows);
+    updatePortSummaries(scopedRows);
+    updateMerchandiseSummary(scopedRows);
+    if (persist) saveFilterState();
+  }
+
+  periodButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      periodButtons.forEach((button) => button.classList.remove('active'));
+      btn.classList.add('active');
+      if (customPanel) {
+        customPanel.classList.toggle('is-open', btn.dataset.period === 'custom');
+      }
+      applyFilters();
+    });
+  });
+
+  if (customButton && customPanel) {
+    customButton.addEventListener('click', () => {
+      customPanel.classList.add('is-open');
+    });
+  }
+
+  filterSelects.forEach((select) => select.addEventListener('change', applyFilters));
+  filterCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', applyFilters));
+  [startDateInput, endDateInput].forEach((input) => {
+    if (input) input.addEventListener('change', applyFilters);
+  });
+
+  document.getElementById('resetFilters').addEventListener('click', () => {
+    clearSavedFilterState();
+    filterSelects.forEach((select) => { select.value = ''; });
+    filterCheckboxes.forEach((checkbox) => { checkbox.checked = false; });
+    selectedMeasureIds.clear();
+    if (startDateInput) startDateInput.value = '';
+    if (endDateInput) endDateInput.value = '';
+    periodButtons.forEach((button) => button.classList.toggle('active', button.dataset.period === 'all'));
+    if (customPanel) customPanel.classList.remove('is-open');
+    applyFilters();
+  });
+
+  selectionButtons.forEach((button) => {
+    button.addEventListener('click', () => toggleMeasureSelection(button.dataset.id));
+  });
+
+  selectionClearButton?.addEventListener('click', () => {
+    selectedMeasureIds.clear();
+    applyFilters();
+  });
+
+  async function toggleValidation(button) {
+    saveFilterState();
+    const id = button.dataset.id;
+    const nextValue = button.dataset.validated !== '1';
+    const response = await fetch(`/api/mesures/${id}/validation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ validee: nextValue }),
+    });
+
+    if (!response.ok) {
+      throw new Error('Validation impossible');
+    }
+    window.location.reload();
+  }
+
+  async function deleteMeasure(button) {
+    const id = button.dataset.id;
+    if (!confirm('Supprimer cette mesure ?')) return;
+    saveFilterState();
+
+    const response = await fetch(`/api/mesures/${id}`, {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    });
+    if (!response.ok) {
+      throw new Error(await getErrorMessage(response, 'Suppression impossible'));
+    }
+    window.AppToast?.queueSuccess('Mesure supprimée avec succès.');
+    window.location.reload();
+  }
+
+  document.addEventListener('click', async (event) => {
+    const actionButton = event.target.closest('[data-action]');
+    if (!actionButton) return;
+
+    try {
+      if (actionButton.dataset.action === 'validate') {
+        await toggleValidation(actionButton);
+      } else if (actionButton.dataset.action === 'delete') {
+        await deleteMeasure(actionButton);
+      } else if (actionButton.dataset.action === 'pdf') {
+        downloadMeasureSlipPdf(actionButton.dataset.id);
+      } else if (actionButton.dataset.action === 'email') {
+        await sendMeasureSlipEmail(actionButton.dataset.id, actionButton);
+      }
+    } catch (error) {
+      console.error(error);
+      if (window.AppToast) {
+        window.AppToast.error(error.message || 'Action impossible côté serveur');
+      } else {
+        alert(error.message || 'Action impossible côté serveur');
+      }
+    }
+  });
+
+  function visibleTableRows() {
+    return scopedRowsForFilters([...tableRows].filter((row) => row.style.display !== 'none'));
+  }
+
+  function visibleMeasureIds() {
+    return visibleTableRows()
+      .map((row) => row.dataset.id)
+      .filter(Boolean);
+  }
+
+  function htmlEscape(value) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function buildExcelTable(headers, rows) {
+    const headerHtml = headers.length
+      ? `<thead><tr>${headers.map((header) => `<th>${htmlEscape(header)}</th>`).join('')}</tr></thead>`
+      : '';
+    const bodyHtml = rows.length
+      ? rows.map((row) => `<tr>${row.map((cell) => `<td>${htmlEscape(cell)}</td>`).join('')}</tr>`).join('')
+      : `<tr><td colspan="${Math.max(headers.length, 1)}">Aucune donnée</td></tr>`;
+
+    return `<table>${headerHtml}<tbody>${bodyHtml}</tbody></table>`;
+  }
+
+  function clientFilenamePrefix() {
+    const clients = [...new Set(visibleTableRows()
+      .map((row) => String(row.dataset.client || '').trim())
+      .filter(Boolean))];
+    if (clients.length !== 1) return '';
+    const safeName = clients[0]
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .toUpperCase();
+    return safeName ? `${safeName}-` : '';
+  }
+
+  function downloadExcelHtml(filename, title, contentHtml) {
+    const documentHtml = `<!doctype html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: Arial, sans-serif; font-size: 10pt; color: #111827; }
+    h1 { font-size: 16pt; margin: 0 0 16px; }
+    h2 { font-size: 12pt; margin: 18px 0 8px; }
+    table { border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid #d1d5db; padding: 5px 8px; vertical-align: top; mso-number-format: "\\@"; }
+    th { background: #f3f4f6; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>${htmlEscape(title)}</h1>
+  ${contentHtml}
+</body>
+</html>`;
+    const blob = new Blob(['\ufeff', documentHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportMeasuresXls() {
+    const headerCells = [...document.querySelectorAll('#measuresTable thead th')];
+    const exportColumns = headerCells
+      .map((cell, index) => ({ cell, index }))
+      .filter(({ cell }) => cell.dataset.export !== 'skip');
+    const headers = exportColumns.map(({ cell }) => cell.textContent);
+    const rows = visibleTableRows().map((row) => {
+      const cells = [...row.querySelectorAll('td')];
+      return exportColumns.map(({ index }) => cells[index]?.textContent || '');
+    });
+
+    downloadExcelHtml(`${clientFilenamePrefix()}mesures.xls`, 'Mesures', buildExcelTable(headers, rows));
+  }
+
+  function exportRecapXls() {
+    const sections = [...document.querySelectorAll('.recap-card')].map((card) => {
+      const title = card.querySelector('h3')?.textContent || 'Récapitulatif';
+      const statRows = [...card.querySelectorAll('.stat-item')].map((item) => {
+        const label = item.querySelector('.stat-label')?.textContent || '';
+        const value = item.querySelector('.stat-value')?.textContent || '';
+        return [label, value];
+      });
+      const statsTable = statRows.length ? buildExcelTable(['Indicateur', 'Valeur'], statRows) : '';
+      const dataTables = [...card.querySelectorAll('table')].map((table) => {
+        const headers = [...table.querySelectorAll('thead th')].map((cell) => cell.textContent);
+        const rows = [...table.querySelectorAll('tbody tr, tfoot tr')].map((row) => (
+          [...row.children].map((cell) => cell.textContent)
+        ));
+        return buildExcelTable(headers, rows);
+      }).join('');
+
+      return `<h2>${htmlEscape(title)}</h2>${statsTable}${dataTables}`;
+    }).join('');
+
+    downloadExcelHtml(`${clientFilenamePrefix()}recapitulatif-mesures.xls`, 'Récapitulatif mesures', sections);
+  }
+
+  function downloadMeasuresPdf(ids = visibleMeasureIds()) {
+    if (!ids.length) {
+      window.AppToast?.error('Aucune mesure visible à exporter.');
+      return;
+    }
+
+    saveFilterState();
+    window.location.assign(`/mesures/export/pdf?ids=${encodeURIComponent(ids.join(','))}`);
+  }
+
+  function downloadMeasureSlipPdf(id) {
+    if (!id) {
+      window.AppToast?.error('Mesure introuvable.');
+      return;
+    }
+
+    saveFilterState();
+    window.location.assign(`/mesures/${encodeURIComponent(id)}/pdf`);
+  }
+
+  async function getErrorMessage(response, fallback) {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = await response.json().catch(() => ({}));
+      return data.error || data.message || fallback;
+    }
+    const text = await response.text().catch(() => '');
+    return text.trim() || fallback;
+  }
+
+  async function sendMeasuresEmail(ids = visibleMeasureIds(), triggerButton = null) {
+    if (!ids.length) {
+      window.AppToast?.error('Aucune mesure visible à envoyer.');
+      return;
+    }
+
+    const recipient = await openEmailDialog(
+      'Envoyer la mesure par email',
+      clientEmailsForIds(ids),
+      affreteurEmailsForIds(ids),
+      emailHistoryForIds(ids),
+    );
+    if (recipient === null) return;
+
+    if (triggerButton) {
+      triggerButton.disabled = true;
+      triggerButton.classList.add('is-loading');
+    }
+
+    const mainButton = triggerButton ? null : document.querySelector('.btn-email-main');
+    if (mainButton) {
+      mainButton.disabled = true;
+      mainButton.classList.add('is-loading');
+    }
+
+    try {
+      const response = await fetch('/api/mesures/export/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ ids, to: recipient }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await getErrorMessage(response, "L'email n'a pas pu être envoyé."));
+      }
+
+      const data = await response.json().catch(() => ({}));
+      ids.forEach((id) => {
+        document.querySelectorAll(`[data-id="${id}"]`).forEach((element) => {
+          element.dataset.sent = '1';
+        });
+        document.querySelectorAll(`[data-action="email"][data-id="${id}"]`).forEach((button) => {
+          button.classList.add('is-sent');
+          button.title = 'Email déjà envoyé';
+        });
+      });
+      applyFilters();
+      window.AppToast?.success(`Email envoyé (${data.sentTo || 1} destinataire${Number(data.sentTo || 1) > 1 ? 's' : ''}).`);
+    } finally {
+      if (triggerButton) {
+        triggerButton.disabled = false;
+        triggerButton.classList.remove('is-loading');
+      }
+      if (mainButton) {
+        mainButton.disabled = false;
+        mainButton.classList.remove('is-loading');
+      }
+    }
+  }
+
+  async function sendMeasureSlipEmail(id, triggerButton = null) {
+    if (!id) {
+      window.AppToast?.error('Mesure introuvable.');
+      return;
+    }
+
+    const recipient = await openEmailDialog(
+      'Envoyer la mesure par email',
+      clientEmailsForIds([id]),
+      affreteurEmailsForIds([id]),
+      emailHistoryForIds([id]),
+    );
+    if (recipient === null) return;
+
+    if (triggerButton) {
+      triggerButton.disabled = true;
+      triggerButton.classList.add('is-loading');
+    }
+
+    try {
+      const response = await fetch(`/api/mesures/${encodeURIComponent(id)}/email`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ to: recipient }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await getErrorMessage(response, "Le bon n'a pas pu être envoyé."));
+      }
+
+      const data = await response.json().catch(() => ({}));
+      document.querySelectorAll(`[data-id="${id}"]`).forEach((element) => {
+        element.dataset.sent = '1';
+      });
+      document.querySelectorAll(`[data-action="email"][data-id="${id}"]`).forEach((button) => {
+        button.classList.add('is-sent');
+        button.title = 'Email déjà envoyé';
+      });
+      applyFilters();
+      window.AppToast?.success(`Bon envoyé (${data.sentTo || 1} destinataire${Number(data.sentTo || 1) > 1 ? 's' : ''}).`);
+    } finally {
+      if (triggerButton) {
+        triggerButton.disabled = false;
+        triggerButton.classList.remove('is-loading');
+      }
+    }
+  }
+
+  document.querySelector('.btn-excel-tables')?.addEventListener('click', exportRecapXls);
+  document.querySelector('.btn-excel-measures')?.addEventListener('click', exportMeasuresXls);
+  document.querySelector('.btn-pdf-measures')?.addEventListener('click', () => downloadMeasuresPdf());
+  document.querySelector('.btn-email-main')?.addEventListener('click', () => sendMeasuresEmail());
+  emailAddButton?.addEventListener('click', addEmailRecipientsFromInput);
+  emailClearClientButton?.addEventListener('click', () => {
+    const clientKeys = new Set(emailDialogClientRecipients.map((email) => email.toLowerCase()));
+    emailDialogRecipients = emailDialogRecipients.filter((email) => !clientKeys.has(email.toLowerCase()));
+    renderEmailRecipients();
+  });
+  emailSelectClientButton?.addEventListener('click', () => {
+    emailDialogRecipients = uniqueEmails([...emailDialogRecipients, ...emailDialogClientRecipients]);
+    renderEmailRecipients();
+  });
+  emailSelectAffreteurButton?.addEventListener('click', () => {
+    emailDialogRecipients = uniqueEmails([...emailDialogRecipients, ...emailDialogAffreteurRecipients]);
+    renderEmailRecipients();
+  });
+  emailRecipientSelect?.addEventListener('change', () => {
+    const selectedEmail = emailRecipientSelect.value;
+    if (!selectedEmail) return;
+    emailDialogRecipients = uniqueEmails([...emailDialogRecipients, selectedEmail]);
+    emailRecipientSelect.value = '';
+    renderEmailRecipients();
+  });
+  emailRecipientInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addEmailRecipientsFromInput();
+    }
+  });
+  emailSendButton?.addEventListener('click', () => {
+    if (emailRecipientInput?.value && !addEmailRecipientsFromInput()) return;
+    if (!emailDialogRecipients.length) {
+      window.AppToast?.error('Aucun destinataire email sélectionné.');
+      return;
+    }
+    closeEmailDialog(emailDialogRecipients.join(', '));
+  });
+  document.querySelectorAll('[data-email-cancel]').forEach((button) => {
+    button.addEventListener('click', () => closeEmailDialog(null));
+  });
+  emailModal?.addEventListener('click', (event) => {
+    if (event.target === emailModal) closeEmailDialog(null);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && emailModal && !emailModal.hidden) {
+      closeEmailDialog(null);
+    }
+  });
+  updateMonthPeriodLabels();
+  restoreFilterState();
+  applyFilters();
+</script>

@@ -1,0 +1,14 @@
+<tr data-id="<%- id %>">
+  <td><%- name %></td>
+  <td><%- immatriculation %></td>
+  <td><%- type %></td>
+  <td>
+    <span class="badge <%- status === 'Actif' ? 'bg-success' : 'bg-secondary' %>"><%- status %></span>
+  </td>
+  <td>
+    <div class="btn-group">
+      <a href="/bateau/<%- id %>/modifier" class="btn btn-sm btn-outline-primary">Modifier</a>
+      <button class="btn btn-sm btn-outline-danger delete-btn" data-id="<%- id %>">Supprimer</button>
+    </div>
+  </td>
+</tr>

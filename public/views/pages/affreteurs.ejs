@@ -1,0 +1,325 @@
+<%
+  const affreteurRows = (typeof affreteurs !== 'undefined' && Array.isArray(affreteurs)) ? affreteurs : [];
+  const affreteurEmailColumns = ['email', 'mail1', 'mail2', 'mail3', 'mail4', 'mail5'];
+  const affreteurEmailList = (affreteur) => {
+    const values = Array.isArray(affreteur && affreteur.emails)
+      ? affreteur.emails
+      : affreteurEmailColumns.map((column) => affreteur && affreteur[column]);
+    const seen = new Set();
+    return values
+      .map((value) => String(value || '').trim())
+      .filter(Boolean)
+      .filter((value) => {
+        const key = value.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  };
+  const affreteursJson = JSON.stringify(affreteurRows)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+%>
+<div class="container">
+  <div class="header-nav">
+    <a href="/home" class="back-link" id="backLink" style="color: #6b7280; font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M15 18l-6-6 6-6"/></svg> 
+      Retour
+    </a>
+  </div>
+
+  <h1>Gestion des affréteurs</h1>
+
+  <div class="toolbar">
+    <div class="search-wrapper">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="search-input" id="search-input" placeholder="Rechercher un affréteur...">
+    </div>
+    <button class="btn btn-dark" id="openModalBtn">+ Ajouter un affréteur</button>
+  </div>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Email</th>
+          <th>Login</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <% if (affreteurRows.length === 0) { %>
+          <tr>
+            <td colspan="4" class="empty-state">Aucun affréteur enregistré.</td>
+          </tr>
+        <% } %>
+        <% affreteurRows.forEach((affreteur, idx) => { %>
+          <%
+            const affreteurId = affreteur && affreteur.id != null ? affreteur.id : idx;
+            const affreteurName = affreteur && affreteur.name ? String(affreteur.name) : '';
+            const affreteurEmails = affreteurEmailList(affreteur);
+          %>
+          <tr data-id="<%= affreteurId %>">
+            <td style="font-weight: 600;"><%= affreteurName || '-' %></td>
+            <td>
+              <% if (affreteurEmails.length) { %>
+                <div class="email-list-display">
+                  <% affreteurEmails.forEach((email) => { %>
+                    <span><%= email %></span>
+                  <% }) %>
+                </div>
+              <% } else { %>
+                -
+              <% } %>
+            </td>
+            <td><%= affreteur && affreteur.login ? affreteur.login : '-' %></td>
+            <td style="text-align: right;">
+              <div class="action-links">
+                <a href="#" class="link-edit" data-action="edit" data-id="<%= affreteurId %>">Modifier</a>
+                <a href="#" class="link-delete" data-action="delete" data-id="<%= affreteurId %>" style="color: #ef4444; margin-left: 10px;">Supprimer</a>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mobile-card-list">
+    <% if (affreteurRows.length === 0) { %>
+      <div class="empty-state empty-state-card">Aucun affréteur enregistré.</div>
+    <% } %>
+    <% affreteurRows.forEach((affreteur, idx) => { %>
+      <%
+        const affreteurId = affreteur && affreteur.id != null ? affreteur.id : idx;
+        const affreteurName = affreteur && affreteur.name ? String(affreteur.name) : '';
+        const affreteurEmails = affreteurEmailList(affreteur);
+      %>
+      <div class="affreteur-card" data-id="<%= affreteurId %>" style="border: 1px solid #eee; padding: 15px; margin-bottom: 10px; border-radius: 8px;">
+        <div class="card-header">
+          <div class="card-name" style="font-weight: bold;"><%= affreteurName || '-' %></div>
+        </div>
+        <div class="card-info">
+          <div class="card-info-item">
+            <span class="card-label" style="font-size: 0.8em; color: #666;">Email : </span>
+            <span class="card-value"><%= affreteurEmails.length ? affreteurEmails.join(', ') : '-' %></span>
+          </div>
+        </div>
+        <div class="card-actions" style="margin-top: 10px;">
+          <a href="#" class="link-edit" data-action="edit" data-id="<%= affreteurId %>">Modifier</a> | 
+          <a href="#" class="link-delete" data-action="delete" data-id="<%= affreteurId %>" style="color: #ef4444;">Supprimer</a>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<div class="modal-overlay" id="affreteurModal" style="display:none; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center;">
+  <div class="modal-content" style="background: white; padding: 2rem; border-radius: 8px; width: 100%; max-width: 500px;">
+    <h2 id="modalTitle" style="margin-bottom: 1.5rem;">Nouveau affréteur</h2>
+    <form id="affreteurForm" action="/affreteurs" method="POST">
+      <input type="hidden" name="id" id="affreteurId" value="">
+      
+      <div style="margin-bottom: 1rem;">
+        <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Nom *</label>
+        <input type="text" name="name" id="affreteurName" style="width:100%; height:40px; border:1px solid #ddd; border-radius:4px; padding:0 0.75rem;" required>
+      </div>
+      <div style="margin-bottom: 1rem;">
+        <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Emails</label>
+        <div class="email-fields" id="affreteurEmailFields"></div>
+        <button type="button" class="btn btn-outline btn-add-email" id="addAffreteurEmailBtn">+ Ajouter un email</button>
+      </div>
+      <div style="margin-bottom: 1rem;">
+        <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Identifiant</label>
+        <input type="text" name="login" id="affreteurLogin" style="width:100%; height:40px; border:1px solid #ddd; border-radius:4px; padding:0 0.75rem;">
+      </div>
+      <div style="margin-bottom: 2rem;">
+        <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Mot de passe</label>
+        <input type="text" name="password" id="affreteurPassword" style="width:100%; height:40px; border:1px solid #ddd; border-radius:4px; padding:0 0.75rem;" autocomplete="off">
+        <input type="hidden" name="storedPassword" id="affreteurStoredPassword" value="">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:1rem;">
+        <button type="button" class="btn" id="closeModalBtn" style="background:#f3f4f6; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">Annuler</button>
+        <button type="submit" class="btn btn-dark" id="modalSubmitBtn" style="background:#111827; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script type="application/json" id="affreteurs-data"><%- affreteursJson %></script>
+
+<script>
+  const affreteursElement = document.getElementById('affreteurs-data');
+  const affreteursList = JSON.parse(affreteursElement.textContent || '[]');
+  const affreteursData = affreteursList.reduce((data, affreteur, index) => {
+    const key = String(affreteur.id != null ? affreteur.id : index);
+    data[key] = affreteur;
+    return data;
+  }, {});
+
+  const modal = document.getElementById('affreteurModal');
+  const openBtn = document.getElementById('openModalBtn');
+  const closeModalBtn = document.getElementById('closeModalBtn');
+  const affreteurForm = document.getElementById('affreteurForm');
+  const affreteurEmailFields = document.getElementById('affreteurEmailFields');
+  const addAffreteurEmailBtn = document.getElementById('addAffreteurEmailBtn');
+  const affreteurEmailColumns = ['email', 'mail1', 'mail2', 'mail3', 'mail4', 'mail5'];
+  const maxAffreteurEmails = affreteurEmailColumns.length;
+
+  openBtn.addEventListener('click', () => {
+    affreteurForm.reset();
+    setAffreteurEmailFields([]);
+    document.getElementById('modalTitle').textContent = 'Nouveau affréteur';
+    affreteurForm.action = '/affreteurs';
+    document.getElementById('affreteurId').value = '';
+    document.getElementById('affreteurStoredPassword').value = '';
+    document.getElementById('modalSubmitBtn').textContent = 'Enregistrer';
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+  });
+
+  function closeModal() {
+    modal.style.display = 'none';
+    modal.classList.remove('active');
+  }
+
+  closeModalBtn.addEventListener('click', closeModal);
+
+  window.addEventListener('click', (event) => {
+    if (event.target === modal) {
+      closeModal();
+    }
+  });
+
+  function editAffreteur(id) {
+    const aff = affreteursData[id];
+    if (!aff) return;
+    document.getElementById('modalTitle').textContent = "Modifier l'affréteur";
+    affreteurForm.action = '/affreteurs/' + id;
+    document.getElementById('affreteurId').value = aff.id || aff._id;
+    document.getElementById('affreteurName').value = aff.name || '';
+    setAffreteurEmailFields(emailListFromAffreteur(aff));
+    document.getElementById('affreteurLogin').value = aff.login || '';
+    document.getElementById('affreteurPassword').value = aff.storedPassword || '';
+    document.getElementById('affreteurStoredPassword').value = aff.storedPassword || '';
+    document.getElementById('modalSubmitBtn').textContent = 'Mettre à jour';
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+  }
+
+  function emailListFromAffreteur(affreteur) {
+    const values = Array.isArray(affreteur && affreteur.emails)
+      ? affreteur.emails
+      : affreteurEmailColumns.map((column) => affreteur && affreteur[column]);
+    const seen = new Set();
+    return values
+      .map((value) => String(value || '').trim())
+      .filter(Boolean)
+      .filter((value) => {
+        const key = value.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  function updateAffreteurEmailRemoveButtons() {
+    if (!affreteurEmailFields) return;
+    const rows = affreteurEmailFields.querySelectorAll('.email-field-row');
+    rows.forEach((row) => {
+      const button = row.querySelector('.email-remove-btn');
+      if (button) button.disabled = rows.length <= 1;
+    });
+    if (addAffreteurEmailBtn) addAffreteurEmailBtn.disabled = rows.length >= maxAffreteurEmails;
+  }
+
+  function addAffreteurEmailField(value = '') {
+    if (!affreteurEmailFields) return;
+    if (!value && affreteurEmailFields.querySelectorAll('input[name="emails"]').length >= maxAffreteurEmails) return;
+    const row = document.createElement('div');
+    row.className = 'email-field-row';
+
+    const input = document.createElement('input');
+    input.type = 'email';
+    input.name = 'emails';
+    input.placeholder = 'email@exemple.com';
+    input.value = value;
+
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'email-remove-btn';
+    removeButton.textContent = 'Supprimer';
+    removeButton.addEventListener('click', () => {
+      row.remove();
+      if (!affreteurEmailFields.querySelector('input[name="emails"]')) {
+        addAffreteurEmailField();
+      }
+      updateAffreteurEmailRemoveButtons();
+    });
+
+    row.append(input, removeButton);
+    affreteurEmailFields.appendChild(row);
+    updateAffreteurEmailRemoveButtons();
+  }
+
+  function setAffreteurEmailFields(values = []) {
+    if (!affreteurEmailFields) return;
+    affreteurEmailFields.innerHTML = '';
+    const emails = values.map((value) => String(value || '').trim()).filter(Boolean).slice(0, maxAffreteurEmails);
+    (emails.length ? emails : ['']).forEach((email) => addAffreteurEmailField(email));
+  }
+
+  if (addAffreteurEmailBtn) {
+    addAffreteurEmailBtn.addEventListener('click', () => {
+      addAffreteurEmailField();
+    });
+  }
+
+  function supprimerAffreteur(id) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer cet affréteur ?')) return;
+    window.AppToast.deleteAndReload('/affreteurs/' + id, {
+      successMessage: 'Affréteur supprimé avec succès.',
+      errorMessage: "Erreur lors de la suppression de l'affréteur.",
+    });
+  }
+
+  document.querySelectorAll('[data-action][data-id]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const id = link.dataset.id;
+
+      if (link.dataset.action === 'edit') {
+        editAffreteur(id);
+        return;
+      }
+
+      if (link.dataset.action === 'delete') {
+        supprimerAffreteur(id);
+      }
+    });
+  });
+
+  affreteurForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const isEditing = Boolean(document.getElementById('affreteurId').value);
+    window.AppToast.submitForm(affreteurForm, {
+      submitButton: document.getElementById('modalSubmitBtn'),
+      successMessage: isEditing ? 'Affréteur modifié avec succès.' : 'Affréteur créé avec succès.',
+      errorMessage: isEditing ? "Erreur lors de la modification de l'affréteur." : "Erreur lors de la création de l'affréteur.",
+    });
+  });
+
+  document.getElementById('search-input').addEventListener('input', (event) => {
+    const query = event.target.value.toLowerCase();
+    document.querySelectorAll('#tbody tr').forEach((row) => {
+      row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+    document.querySelectorAll('.affreteur-card').forEach((card) => {
+      card.style.display = card.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+  });
+</script>

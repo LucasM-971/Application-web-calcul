@@ -1,0 +1,131 @@
+<main class="home-main">
+  <div class="dashboard-grid">
+
+      <a href="/mesures/new" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Nouvelle mesure</span>
+          <span class="dash-card-desc">Créer une nouvelle mesure</span>
+        </div>
+      </a>
+
+      <a href="/list" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+            <polyline points="10 9 9 9 8 9"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Liste des mesures</span>
+          <span class="dash-card-desc">Consulter toutes les mesures</span>
+        </div>
+      </a>
+
+      <a href="/clients" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Clients</span>
+          <span class="dash-card-desc">Gérer les clients</span>
+        </div>
+      </a>
+
+      <a href="/affreteurs" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Affréteur</span>
+          <span class="dash-card-desc">Gérer les affréteurs</span>
+        </div>
+      </a>
+
+      <a href="/bateau" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 20h20M5 20V10l7-7 7 7v10"/>
+            <rect x="9" y="14" width="6" height="6"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Bateau</span>
+          <span class="dash-card-desc">Gérer les bateaux</span>
+        </div>
+      </a>
+
+      <a href="/profil" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Mon profil</span>
+          <span class="dash-card-desc">Consulter mon profil</span>
+        </div>
+      </a>
+
+      <% if (typeof canAccessAdminPages !== 'undefined' && canAccessAdminPages) { %>
+      <a href="/gestion-utilisateur" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Gestion des utilisateurs</span>
+          <span class="dash-card-desc">Administrer les utilisateurs</span>
+        </div>
+      </a>
+      <a href="/gestion-ports" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 10c0 5-9 12-9 12S3 15 3 10a9 9 0 1 1 18 0z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Ports</span>
+          <span class="dash-card-desc">Ajouter, modifier ou supprimer les ports</span>
+        </div>
+      </a>
+      <% } %>
+
+      <a href="/recueil-jauge" class="dash-card">
+        <div class="dash-card-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10"/>
+            <line x1="12" y1="20" x2="12" y2="4"/>
+            <line x1="6" y1="20" x2="6" y2="14"/>
+          </svg>
+        </div>
+        <div class="dash-card-text">
+          <span class="dash-card-title">Recueil jauge Excel</span>
+          <span class="dash-card-desc">Consulter le tableau de jauge</span>
+        </div>
+      </a>
+
+
+
+  </div>
+</main>

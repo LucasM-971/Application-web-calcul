@@ -1,0 +1,60 @@
+<%
+  const sheetRows = Array.isArray(jaugeGrid) ? jaugeGrid : [];
+  const headers = Array.isArray(columnHeaders) && columnHeaders.length
+    ? columnHeaders
+    : ['LISTE des BARGES devant figurer dans le RECUEIL de JAUGEAGE', 'Col 2', 'Col 3', 'Col 4', 'Col 5'];
+  const sheetNames = Array.isArray(jaugeSheetNames) && jaugeSheetNames.length
+    ? jaugeSheetNames
+    : ['liste à jour'];
+  const currentSheetName = (typeof selectedSheetName !== 'undefined' && selectedSheetName)
+    ? selectedSheetName
+    : 'liste à jour';
+  const currentTableVariant = (typeof tableVariant !== 'undefined' && tableVariant)
+    ? tableVariant
+    : 'list';
+  const sheetHref = (typeof excelHref !== 'undefined' && excelHref) ? excelHref : '/recueil-jauge.xls';
+%>
+
+<main class="recueil-sheet-screen">
+  <header class="recueil-sheet-topbar">
+    <a href="/home" class="recueil-sheet-back" aria-label="Retour à l'accueil">
+      <span aria-hidden="true">&larr;</span>
+    </a>
+    <h1>Recueil jauge</h1>
+    <a href="<%= sheetHref %>" class="recueil-excel-link">
+      <span aria-hidden="true">↗</span>
+      Ouvrir dans Excel
+    </a>
+  </header>
+
+  <form class="recueil-sheet-controls" aria-label="Paramètres de la feuille" method="get" action="/recueil-jauge">
+    <label for="recueil-sheet-select">Feuille de calcul :</label>
+    <select id="recueil-sheet-select" class="recueil-sheet-select" name="sheet" onchange="this.form.submit()">
+      <% sheetNames.forEach((sheetName) => { %>
+        <option value="<%= sheetName %>" <%= sheetName === currentSheetName ? 'selected' : '' %>><%= sheetName %></option>
+      <% }) %>
+    </select>
+  </form>
+
+  <section class="recueil-sheet-frame" aria-label="Feuille de calcul <%= currentSheetName %>">
+    <table class="recueil-sheet-table recueil-sheet-table--<%= currentTableVariant %>">
+      <thead>
+        <tr>
+          <% headers.forEach((header) => { %>
+            <th><%= header %></th>
+          <% }) %>
+        </tr>
+      </thead>
+      <tbody>
+        <% sheetRows.forEach((row) => { %>
+          <% const isGap = row.every((cell) => !cell); %>
+          <tr class="<%= isGap ? 'recueil-sheet-gap' : '' %>">
+            <% headers.forEach((_, index) => { %>
+              <td><%= row[index] || '' %></td>
+            <% }) %>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </section>
+</main>
